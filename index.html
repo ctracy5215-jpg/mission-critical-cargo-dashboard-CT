@@ -246,13 +246,12 @@
 
       <section class="panel">
         <h2>Delivery success rate</h2>
-        <p class="hint">Share of deliveries that arrive intact and accepted. Each simulated day draws its own rate: the average ± the day-to-day spread (one standard deviation). Couriers get a wider spread because traffic jams cause missed hand-offs and expired specimens. Every failed specimen pays the penalty below.</p>
+        <p class="hint">Share of deliveries that arrive intact and accepted. Each simulated day draws its own rate: the average ± the day-to-day spread (one standard deviation). Couriers get a wider spread because traffic jams cause missed hand-offs and expired specimens.</p>
         <div class="grid2">
           <label>Drone success <span class="unit">% of deliveries</span><input type="number" min="0" max="100" step="0.1" data-param="droneSuccessPct" /></label>
           <label>Drone day-to-day spread <span class="unit">± % points</span><input type="number" min="0" max="50" step="0.1" data-param="droneSuccessSdPct" /></label>
           <label>Courier success <span class="unit">% of deliveries</span><input type="number" min="0" max="100" step="0.1" data-param="courierSuccessPct" /></label>
           <label>Courier day-to-day spread <span class="unit">± % points (traffic)</span><input type="number" min="0" max="50" step="0.1" data-param="courierSuccessSdPct" /></label>
-          <label class="span2">Failed delivery penalty <span class="unit">$ per failed specimen, drone and courier</span><input type="number" min="0" step="1" data-param="failPenalty" /></label>
         </div>
         <p class="hint gap-top" id="success-hint"></p>
       </section>
