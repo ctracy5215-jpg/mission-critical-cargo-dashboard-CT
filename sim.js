@@ -497,6 +497,11 @@
     const pendingTransfer = [];
     const transferRandom = rng((p.seed || 1) * 9931 + rep * 1907 + 31);
     const byPriority = (a, b) => a.pri - b.pri || a.t - b.t;
+    // Lost demand (MDP c_ij): requests the drones can never serve (no feasible route).
+    function lose(q) {
+      for (const v of q.specimens) T.cLost[v.c]++;
+      T.rLost[q.route] += q.specimens.length;
+    }
     function retain(q) {
       for (const v of q.specimens) T.cRetained[v.c]++;
       if (ctx.journey && q.route === ctx.journey.transferRoute) T.retainedAtHospital += q.specimens.length;
@@ -604,7 +609,7 @@
         const keep = [];
         for (const q of queue) {
           const r = routes[q.route];
-          if (!r.feasible) { unservable++; retain(q); continue; }
+          if (!r.feasible) { unservable++; lose(q); continue; }
           const t0 = Math.max(t, q.t);
           let best = null, bestPl = null;
           let hold = null, holdGap = Infinity;
@@ -979,7 +984,8 @@
       const runCost = runs * (num(p.courierRate) + num(p.courierPerKm) * roadKm);
       const handling = carried * num(p.courierPerSpecimen);
       const failed = carried * (1 - okRate);
-      const penalty = failed * num(p.failPenalty);
+      // MDP c_e: specimens still waiting at closing pay the end-of-day penalty (same rule as drones).
+      const penalty = failed * num(p.failPenalty) + retained * num(p.endOfDayPenalty);
       const gap = runs ? opMin / runs : Infinity; // runs spread evenly over operating hours
       const avgLeadMin = carried ? selected.reduce((sum, item) => sum + item.delivered - item.t, 0) / carried : NaN;
       sites.push({ i, d: route.d, name: f.name, specimens: carried, offered: items.length, retained, selected, runs, roadKm, transitMin: transit, avgLeadMin, gap, runCost, handling, failed, penalty, cost: runCost + handling + penalty });
@@ -1236,6 +1242,13 @@
    * Cash flows: year 0 = capital outlay, years 1..Y = revenue - operating costs - service penalties
    * - overhead (Axio's own costs outside capex and drone operations: staff, rent, etc.).
    */
+  // MDP c_ij per lost specimen: the courier's price per specimen for the same network
+  // (the fallback that carries it instead) plus any extra lost-specimen cost.
+  function lostDemandCost(p, courier) {
+    const fallback = courier && isFinite(courier.perSpecimen) ? courier.perSpecimen : 0;
+    return fallback + (Number(p.lostSpecimenCost) || 0);
+  }
+
   function economics(p, ev, x) {
     const days = Math.max(1, Number(p.daysPerYear) || 1);
     const Y = Math.max(1, Math.round(p.years || 5));
@@ -1280,12 +1293,19 @@
 
     // Service penalties, per specimen: hours past the promise, specimens never picked up (lost),
     // and specimens on a flight that failed to deliver.
+    // MDP cost terms:
+    //   c_w  delay: specimen-hours past the promise tau x late cost
+    //   c_ij lost demand: specimens drones cannot serve are sent by courier (courier $/specimen)
+    //        plus any extra lost-specimen cost; failed drone deliveries pay the failure penalty
+    //   c_e  end of day: specimens still waiting at closing x end-of-day penalty
+    const lostUnit = lostDemandCost(p, x.courier);
     const penalties = {
       delay: ev.lateHrPerDay * num(p.delayCostPerHr) * days,
-      lost: ev.lostPerDay * num(p.lostSpecimenCost) * days,
+      lost: ev.lostPerDay * lostUnit * days,
       failed: (ev.failedPerDay || 0) * num(p.failPenalty) * days,
+      endOfDay: (ev.retainedPerDay || 0) * num(p.endOfDayPenalty) * days,
     };
-    const penaltyYr = penalties.delay + penalties.lost + penalties.failed;
+    const penaltyYr = penalties.delay + penalties.lost + penalties.failed + penalties.endOfDay;
 
     // Overhead: every other business cost, entered as one annual figure.
     const overheadYr = Math.max(0, num(p.overheadAnnual));
@@ -1311,7 +1331,7 @@
     const routes = ev.byRoute.map((q) => {
       const cost = annual.variable * (q.kmPerDay / delKm)
         + fixedYr * (q.busyMinPerDay / busyMin)
-        + (q.lateHrPerDay * num(p.delayCostPerHr) + q.lostPerDay * num(p.lostSpecimenCost) + (q.failedPerDay || 0) * num(p.failPenalty)) * days;
+        + (q.lateHrPerDay * num(p.delayCostPerHr) + q.lostPerDay * lostUnit + (q.failedPerDay || 0) * num(p.failPenalty) + (q.retainedPerDay || 0) * num(p.endOfDayPenalty)) * days;
       // per specimen delivered on this route
       const v = (q.specimensPerDay - (q.failedPerDay || 0)) * days;
       const be = v ? cost / v : NaN;
@@ -1367,7 +1387,7 @@
       fixedPerDroneHr, TCo, TCe, Tp,
       netPerDay: net / days, profitPerDay: Tp / days,
       volumeHorizon: specimensYr * Y,
-      weatherDays: weatherDays(p),
+      weatherDays: weatherDays(p), lostUnit,
       courierLeadMin: courier ? courier.leadMin : NaN,
     };
   }
@@ -1456,6 +1476,7 @@
   }
 
   const api = {
+    lostDemandCost,
     dist, rng, normal, dayRate, PROFILES, buildRoutes, hopGraph, prepare, simulateDay, evaluateFleet, economics,
     courierModel, partitionDemand, hybridModel, storyModel, journeyModel, comparisonCrossings, solveFleet, sitesUsed, scaleDemand, specimenCapacity, batchSpecimens,
     workloadEstimate, usableRange, quantile, classesOf, legKm, legOverheadKm, weatherDays, weatherShare, packCost,
