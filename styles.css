@@ -494,3 +494,9 @@ input:disabled, select:disabled { background: var(--fill); cursor: not-allowed; 
   .replay-hud { top: auto; bottom: 124px; right: 8px; padding: 6px 10px; font-size: 11px; line-height: 1.5; min-width: 0; }
   .replay-hud b { font-size: 15px; }
 }
+
+/* MDP input panels */
+.stepper[hidden] { display: none; }
+.mdp-sym { font-family: 'Times New Roman', serif; font-style: italic; font-weight: 600; margin-right: 4px; }
+.term-total { margin: 10px 0 0; padding: 6px 8px; border-radius: 6px; background: var(--bg-soft, #f3f5f8); font-size: 12px; color: var(--ink, #1a1a1a); }
+.term-total:empty { display: none; }

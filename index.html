@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="styles.css?v=16" />
+  <link rel="stylesheet" href="styles.css?v=17" />
 </head>
 <body>
   <header class="topbar">
@@ -38,7 +38,7 @@
         </div>
         <span class="st-sub" id="ctl-drones-sub"></span>
       </div>
-      <label class="stepper"><span class="st-label">Specimens / payload</span><input type="number" min="1" step="1" data-param="containerSlots" aria-label="Specimens per payload" /></label>
+      <label class="stepper" hidden><span class="st-label">Specimens / payload</span><input type="number" min="1" step="1" data-param="containerSlots" aria-label="Specimens per payload" /></label>
       <span class="tb-status" id="tb-status" aria-live="polite"></span>
     </div>
   </header>
@@ -49,24 +49,68 @@
         <p>Simulate drone delivery of specimens between medical facilities, then cost it out against a medical courier.</p>
       </header>
 
-      <div class="group-label">Raw data elements</div>
+      <div class="group-label">MDP model inputs</div>
 
-      <section class="panel">
-        <h2>Capital expenses</h2>
-        <div class="grid2">
-          <label>Drone <span class="unit">$ each</span><input type="number" min="0" step="1000" data-param="droneCost" /></label>
-          <label>Spare battery packs <span class="unit">per drone</span><input type="number" min="0" step="1" data-param="sparePacksPerDrone" /></label>
-          <label>Facility pad + charger <span class="unit">$ per facility</span><input type="number" min="0" step="1000" data-param="facilityPadCost" /></label>
-          <label>Drone insurance <span class="unit">$ / drone / yr</span><input type="number" min="0" step="100" data-param="insurancePerDrone" /></label>
-          <label>Midpoint dock <span class="unit">$ hardware each</span><input type="number" min="0" step="1000" data-param="dockCost" /></label>
-          <label>Midpoint dock setup <span class="unit">$ install, permits, power</span><input type="number" min="0" step="1000" data-param="dockSetupCost" /></label>
-          <label class="check span2"><input type="checkbox" data-param="existingDocksCapex" /> Count midpoint docks as new purchases</label>
+      <section class="panel mdp-term">
+        <div class="panel-head"><h2><span class="mdp-sym">D<sub>ijt</sub></span> Demand</h2> <span class="muted small" id="fac-total"></span></div>
+        <p class="hint">Specimens requested from each facility i to destination j in each period t. Set the total, then each facility's share.</p>
+        <div class="demand-total">
+          <div class="dt-head"><span>Total demand</span><span class="muted small" id="demand-year"></span></div>
+          <div class="slider-row">
+            <input type="range" id="demand-slider" min="0" max="1000" step="5" aria-label="Total specimens per day" />
+            <input type="number" id="demand-total" min="0" step="5" aria-label="Total specimens per day" />
+            <span class="unit">specimens/day</span>
+          </div>
+          <p class="hint">Scales every facility up or down, keeping its share.</p>
         </div>
+        <div class="fac-list gap-top" id="fac-list"></div>
+        <div class="grid2">
+          <label>Operating days <span class="unit">per year</span><input type="number" min="1" max="366" step="1" data-param="daysPerYear" /></label>
+          <label>Pattern through the day
+            <select data-param="profile" id="profile-select"></select>
+          </label>
+          <label class="span2">Arrival model
+            <select data-param="demandModel">
+              <option value="scheduled">Scheduled hourly payloads</option>
+              <option value="poisson">Poisson (random arrivals at the average rate)</option>
+              <option value="beta">Beta (volume per period varies, 4-parameter Beta)</option>
+            </select>
+          </label>
+        </div>
+        <details class="sub" id="beta-box">
+          <summary>Beta demand shape</summary>
+          <div class="grid2">
+            <label>Alpha (α)<input type="number" min="0.1" step="0.5" data-param="betaAlpha" /></label>
+            <label>Beta (β)<input type="number" min="0.1" step="0.5" data-param="betaBeta" /></label>
+            <label>Range <span class="unit">± % of mean</span><input type="number" min="0" max="100" step="5" data-param="betaSpreadPct" /></label>
+          </div>
+          <p class="hint gap-top">Each period's volume = mean × (lower + (upper − lower) × Beta(α, β)), rescaled so the average matches the rate you set. α = β = 3 with ±100% gives the bell-shaped 0 to 2× mean used in the source study.</p>
+        </details>
+        <p class="term-total" id="tt-demand"></p>
       </section>
 
-      <section class="panel">
-        <h2>Drone and flight</h2>
+      <section class="panel mdp-term">
+        <div class="panel-head"><h2><span class="mdp-sym">h</span> Decision period</h2></div>
+        <p class="hint">Length of one decision period. The operating day is split into periods of length h.</p>
         <div class="grid2">
+          <label>Start hour <span class="unit">0–24</span><input type="number" min="0" max="23" step="0.5" data-param="startHour" /></label>
+          <label>End hour <span class="unit">0–24</span><input type="number" min="1" max="24" step="0.5" data-param="endHour" /></label>
+          <label>Planning period <span class="unit">min</span><input type="number" min="5" max="120" step="5" data-param="periodMin" /></label>
+        </div>
+        <p class="term-total" id="tt-period"></p>
+      </section>
+
+      <section class="panel mdp-term">
+        <div class="panel-head"><h2><span class="mdp-sym">Kμ<sub>i</sub></span> Capacity</h2></div>
+        <p class="hint">K drones, each completing μ deliveries per period. μ comes from flight time, handling, payload, charging, weather and reliability.</p>
+        <div class="grid2">
+          <label>Fleet size
+            <select data-param="fleetMode">
+              <option value="auto">Smallest that meets goal</option>
+              <option value="fixed">Fixed number</option>
+            </select>
+          </label>
+          <label>Fixed fleet <span class="unit">drones</span><input type="number" min="1" step="1" data-param="fixedDrones" /></label>
           <label>Cruise speed <span class="unit">km/h</span><input type="number" min="5" step="1" data-param="speedKmh" /></label>
           <label>Route detour <span class="unit">× straight line</span><input type="number" min="1" max="3" step="0.05" data-param="detourFactor" /></label>
           <label>Takeoff / climb <span class="unit">min per leg</span><input type="number" min="0" step="0.25" data-param="takeoffMin" /></label>
@@ -75,14 +119,14 @@
           <label>Unloading at dropoff <span class="unit">min</span><input type="number" min="0" step="0.5" data-param="dropoffMin" /></label>
         </div>
         <details class="sub">
-          <summary>Payload</summary>
+          <summary>Payload (specimens per flight)</summary>
           <div class="grid2">
             <label>Container slots <span class="unit">specimens / flight</span><input type="number" min="1" step="1" data-param="containerSlots" /></label>
             <label>Max payload <span class="unit">kg</span><input type="number" min="0" step="0.1" data-param="maxPayloadKg" /></label>
             <label>Cooler / packaging <span class="unit">kg</span><input type="number" min="0" step="0.1" data-param="packagingKg" /></label>
             <label>Specimen container <span class="unit">g per specimen</span><input type="number" min="0" step="1" data-param="specimenWeightG" /></label>
+            <p class="hint gap-top" id="payload-hint"></p>
           </div>
-          <p class="hint gap-top" id="payload-hint"></p>
         </details>
         <details class="sub">
           <summary>Battery and charging</summary>
@@ -100,164 +144,115 @@
             <label>Battery swap time <span class="unit">min</span><input type="number" min="0.5" step="0.5" data-param="swapMin" /></label>
           </div>
         </details>
+        <details class="sub">
+          <summary>Weather (grounded time)</summary>
+          <div class="grid2">
+            <label>Estimated weather downtime <span class="unit">% of operating time</span><input id="weather-percent" type="number" min="0" max="100" step="1" /></label>
+            <label>Rain days <span class="unit">per year</span><input type="number" min="0" max="366" step="1" data-param="rainDays" /></label>
+            <label>Moderate/heavy <span class="unit">% of rain days</span><input type="number" min="0" max="100" step="1" data-param="adversePct" /></label>
+            <label class="span2">Grounded on an affected day <span class="unit">hours with no launches</span><input type="number" min="0" max="24" step="0.5" data-param="groundedHours" /></label>
+            <p class="hint gap-top" id="weather-hint"></p>
+          </div>
+        </details>
+        <details class="sub">
+          <summary>Drone reliability</summary>
+          <div class="grid2">
+            <label>Drone success <span class="unit">% of deliveries</span><input type="number" min="0" max="100" step="0.1" data-param="droneSuccessPct" /></label>
+          </div>
+        </details>
+        <details class="sub">
+          <summary>Midpoint docks (extend range)</summary>
+          <p class="hint">Optional charging stops between sites too far apart for one charge.</p>
+          <div id="dock-list"></div>
+        </details>
+        <p class="term-total" id="tt-capacity"></p>
       </section>
 
-      <section class="panel">
-        <div class="panel-head">
-          <h2>Demand</h2>
-          <span class="muted small" id="fac-total"></span>
-        </div>
-        <p class="hint">Specimens collected at each facility. Clinics send to the nearest lab/hub; labs send back out to clinics. Specimens going the same way share a flight. Set each facility by its share of the total (the others adjust to keep the total), or type a custom amount (the total changes to match).</p>
-        <div class="demand-total">
-          <div class="dt-head"><span>Total demand</span><span class="muted small" id="demand-year"></span></div>
-          <div class="slider-row">
-            <input type="range" id="demand-slider" min="0" max="1000" step="5" aria-label="Total specimens per day" />
-            <input type="number" id="demand-total" min="0" step="5" aria-label="Total specimens per day" />
-            <span class="unit">specimens/day</span>
-          </div>
-          <p class="hint">Scales every facility up or down, keeping its share.</p>
-        </div>
+      <section class="panel mdp-term">
+        <div class="panel-head"><h2><span class="mdp-sym">K·c<sub>F</sub></span> Fixed cost</h2></div>
+        <p class="hint">Cost per drone per period that does not depend on flying: capital spread over the investment period, plus insurance, service, pilots, site upkeep and overhead.</p>
         <div class="grid2">
-          <label class="span2">Enter facility volume as
-            <select data-param="demandUnit">
-              <option value="day">Specimens per day</option>
-              <option value="yr">Analyses (specimens) per year</option>
+          <label>Drone <span class="unit">$ each</span><input type="number" min="0" step="1000" data-param="droneCost" /></label>
+          <label>Spare battery packs <span class="unit">per drone</span><input type="number" min="0" step="1" data-param="sparePacksPerDrone" /></label>
+          <label>Battery pack <span class="unit">$ each</span><input type="number" min="0" step="50" data-param="batteryPackCost" /></label>
+          <label>Facility pad + charger <span class="unit">$ per facility</span><input type="number" min="0" step="1000" data-param="facilityPadCost" /></label>
+          <label>Midpoint dock <span class="unit">$ hardware each</span><input type="number" min="0" step="1000" data-param="dockCost" /></label>
+          <label>Midpoint dock setup <span class="unit">$ install, permits, power</span><input type="number" min="0" step="1000" data-param="dockSetupCost" /></label>
+          <label>Drone insurance <span class="unit">$ / drone / yr</span><input type="number" min="0" step="100" data-param="insurancePerDrone" /></label>
+          <label>Scheduled service <span class="unit">$ / drone / yr</span><input type="number" min="0" step="50" data-param="serviceAnnual" /></label>
+          <label>Unplanned repairs <span class="unit">% on top of upkeep</span><input type="number" min="0" step="1" data-param="repairPct" /></label>
+          <label>Facility pad upkeep <span class="unit">$ / facility / yr</span><input type="number" min="0" step="100" data-param="facilityPadUpkeep" /></label>
+          <label>Midpoint dock upkeep <span class="unit">$ / dock / yr</span><input type="number" min="0" step="500" data-param="dockUpkeep" /></label>
+          <label>Remote pilot pay
+            <select data-param="pilotPay">
+              <option value="hourly">Hourly</option>
+              <option value="salary">Annual salary</option>
             </select>
           </label>
+          <label>Drones per pilot<input type="number" min="1" step="1" data-param="dronesPerPilot" /></label>
+          <label>Pilot hourly <span class="unit">$ / hr</span><input type="number" min="0" step="1" data-param="pilotHourly" /></label>
+          <label>Pilot salary <span class="unit">$ / yr</span><input type="number" min="0" step="1000" data-param="pilotSalary" /></label>
+          <label class="span2">Overhead <span class="unit">$ per year</span><input type="number" min="0" step="1000" data-param="overheadAnnual" /></label>
+          <label>Discount rate <span class="unit">% / yr</span><input type="number" min="0" max="50" step="0.5" data-param="discountPct" /></label>
+          <label>Investment period <span class="unit">years</span><input type="number" min="1" max="20" step="1" data-param="years" /></label>
         </div>
-        <div class="fac-list gap-top" id="fac-list"></div>
-        <div class="grid2 gap-top">
-          <label>Operating days <span class="unit">per year</span><input type="number" min="1" max="366" step="1" data-param="daysPerYear" /></label>
-          <label>Pattern through the day
-            <select data-param="profile" id="profile-select"></select>
-          </label>
-          <label>Start hour <span class="unit">0–24</span><input type="number" min="0" max="23" step="0.5" data-param="startHour" /></label>
-          <label>End hour <span class="unit">0–24</span><input type="number" min="1" max="24" step="0.5" data-param="endHour" /></label>
+        <p class="hint gap-top" id="overhead-hint"></p>
+        <p class="term-total" id="tt-fixed"></p>
+      </section>
+
+      <section class="panel mdp-term">
+        <div class="panel-head"><h2><span class="mdp-sym">c<sub>v</sub></span> Variable cost per flight</h2></div>
+        <p class="hint">Cost that grows with each flight: electricity, battery wear and flight-hour maintenance.</p>
+        <div class="grid2">
+          <label>Battery capacity <span class="unit">kWh</span><input type="number" min="0" step="0.1" data-param="batteryKWh" /></label>
+          <label>Electricity <span class="unit">$ / kWh</span><input type="number" min="0" step="0.01" data-param="electricityPerKWh" /></label>
+          <label>Battery life <span class="unit">charge cycles</span><input type="number" min="1" step="50" data-param="batteryCycles" /></label>
+          <label>Maintenance <span class="unit">$ / flight hr</span><input type="number" min="0" step="1" data-param="maintPerFlightHr" /></label>
+        </div>
+        <p class="term-total" id="tt-variable"></p>
+      </section>
+
+      <section class="panel mdp-term">
+        <div class="panel-head"><h2><span class="mdp-sym">c<sub>w</sub>, τ</span> Delay cost</h2></div>
+        <p class="hint">τ is the delivery promise. Every specimen-hour past τ costs c<sub>w</sub>.</p>
+        <div class="grid2">
           <label>Delivery promise <span class="unit">min, ready → unloaded</span><input type="number" min="1" step="5" data-param="promiseMin" /></label>
           <label>Max batching hold <span class="unit">min wait to fill a flight</span><input type="number" min="0" step="5" data-param="holdMin" /></label>
-          <label class="span2">Arrival model
-            <select data-param="demandModel">
-              <option value="scheduled">Scheduled hourly payloads</option>
-              <option value="poisson">Poisson (random arrivals at the average rate)</option>
-              <option value="beta">Beta (volume per period varies, 4-parameter Beta)</option>
-            </select>
-          </label>
+          <label>Late specimen cost <span class="unit">$ / specimen / hr late</span><input type="number" min="0" step="0.1" data-param="delayCostPerHr" /></label>
         </div>
-        <details class="sub" id="beta-box">
-          <summary>Beta demand shape</summary>
-          <div class="grid2">
-            <label>Alpha (α)<input type="number" min="0.1" step="0.5" data-param="betaAlpha" /></label>
-            <label>Beta (β)<input type="number" min="0.1" step="0.5" data-param="betaBeta" /></label>
-            <label>Range <span class="unit">± % of mean</span><input type="number" min="0" max="100" step="5" data-param="betaSpreadPct" /></label>
-            <label>Planning period <span class="unit">min</span><input type="number" min="5" max="120" step="5" data-param="periodMin" /></label>
-          </div>
-          <p class="hint gap-top">Each period's volume = mean × (lower + (upper − lower) × Beta(α, β)), rescaled so the average matches the rate you set. α = β = 3 with ±100% gives the bell-shaped 0 to 2× mean used in the source study.</p>
-        </details>
+        <p class="term-total" id="tt-delay"></p>
       </section>
 
-      <section class="panel">
-        <h2>Weather</h2>
-        <label>Estimated weather downtime <span class="unit">% of operating time</span><input id="weather-percent" type="number" min="0" max="100" step="1" /></label>
-        <p class="hint gap-top">Sets one grounded window per operating day; the timing is simulated.</p>
+      <section class="panel mdp-term">
+        <div class="panel-head"><h2><span class="mdp-sym">c<sub>ij</sub></span> Lost demand cost</h2></div>
+        <p class="hint">A specimen the drones cannot carry goes by courier instead, so it costs the courier's price per specimen (from the inputs below) plus any extra cost you add. Failed drone deliveries pay the failure penalty.</p>
         <div class="grid2">
-          <label>Rain days <span class="unit">per year</span><input type="number" min="0" max="366" step="1" data-param="rainDays" /></label>
-          <label>Moderate/heavy <span class="unit">% of rain days</span><input type="number" min="0" max="100" step="1" data-param="adversePct" /></label>
-          <label class="span2">Grounded on an affected day <span class="unit">hours with no launches</span><input type="number" min="0" max="24" step="0.5" data-param="groundedHours" /></label>
-        </div>
-        <p class="hint gap-top" id="weather-hint"></p>
-      </section>
-
-      <section class="panel">
-        <h2>Courier benchmark</h2>
-        <p class="hint">What a medical courier would charge for the same specimens. Scheduled runs grow with each facility's volume.</p>
-        <div class="grid2">
+          <label>Extra lost-specimen cost <span class="unit">$ / specimen, on top of courier</span><input type="number" min="0" step="1" data-param="lostSpecimenCost" /></label>
+          <label class="span2">Failed delivery penalty <span class="unit">$ per failed specimen, drone and courier</span><input type="number" min="0" step="1" data-param="failPenalty" /></label>
           <label>Courier capacity <span class="unit">payload boxes / vehicle</span><input type="number" min="1" step="1" id="courier-boxes" /></label>
           <label>Scheduled run <span class="unit">$ per pickup</span><input type="number" min="0" step="1" data-param="courierRate" /></label>
           <label>Mileage <span class="unit">$ / road km</span><input type="number" min="0" step="0.05" data-param="courierPerKm" /></label>
           <label>Specimens per run <span class="unit">add a run per this many</span><input type="number" min="1" step="1" data-param="courierSpecimensPerRun" /></label>
-          <label>Minimum runs <span class="unit">per facility / day</span><input type="number" min="0" step="1" data-param="courierMinRuns" /></label>
-          <label>Handling <span class="unit">$ per specimen</span><input type="number" min="0" step="0.1" data-param="courierPerSpecimen" /></label>
           <label>Average road speed <span class="unit">km/h · synthetic estimate</span><input type="number" min="1" step="1" data-param="courierRoadSpeedKmh" /></label>
           <label>Road distance <span class="unit">× straight line</span><input type="number" min="1" max="3" step="0.05" data-param="courierRoadFactor" /></label>
-        </div>
-      </section>
-
-      <section class="panel" id="downstream-panel" hidden>
-        <h2>Receiving lab</h2>
-        <label>Destination name<input type="text" id="downstream-name" /></label>
-        <p class="hint gap-top">Drag the lab marker to change its location. The fixed-wing leg is shown for context and excluded from the comparison cost.</p>
-      </section>
-
-      <section class="panel">
-        <h2>Midpoint docks</h2>
-        <p class="hint">Every lab, clinic and hospital acts as its own dock: drones are based there, land, and charge there. A midpoint dock is an optional extra stop between sites too far apart for one charge.</p>
-        <div id="dock-list"></div>
-      </section>
-
-      <section class="panel">
-        <details class="sub flush">
-          <summary><h2>Operating cost rates</h2></summary>
-          <div class="grid2">
-            <label>Battery capacity <span class="unit">kWh</span><input type="number" min="0" step="0.1" data-param="batteryKWh" /></label>
-            <label>Electricity <span class="unit">$ / kWh</span><input type="number" min="0" step="0.01" data-param="electricityPerKWh" /></label>
-            <label>Battery priced by
-              <select data-param="packPricing">
-                <option value="pack">$ per pack</option>
-                <option value="kwh">$ per kWh</option>
-              </select>
-            </label>
-            <label>Battery life <span class="unit">charge cycles</span><input type="number" min="1" step="50" data-param="batteryCycles" /></label>
-            <label>Battery pack <span class="unit">$ each</span><input type="number" min="0" step="50" data-param="batteryPackCost" /></label>
-            <label>Battery cost <span class="unit">$ / kWh</span><input type="number" min="0" step="10" data-param="batteryPerKWh" /></label>
-            <label>Maintenance <span class="unit">$ / flight hr</span><input type="number" min="0" step="1" data-param="maintPerFlightHr" /></label>
-            <label>Scheduled service <span class="unit">$ / drone / yr</span><input type="number" min="0" step="50" data-param="serviceAnnual" /></label>
-            <label>Unplanned repairs <span class="unit">% on top of upkeep</span><input type="number" min="0" step="1" data-param="repairPct" /></label>
-            <label>Facility pad upkeep <span class="unit">$ / facility / yr</span><input type="number" min="0" step="100" data-param="facilityPadUpkeep" /></label>
-            <label>Midpoint dock upkeep <span class="unit">$ / dock / yr</span><input type="number" min="0" step="500" data-param="dockUpkeep" /></label>
-            <label>Remote pilot pay
-              <select data-param="pilotPay">
-                <option value="hourly">Hourly</option>
-                <option value="salary">Annual salary</option>
-              </select>
-            </label>
-            <label>Drones per pilot<input type="number" min="1" step="1" data-param="dronesPerPilot" /></label>
-            <label>Pilot hourly <span class="unit">$ / hr</span><input type="number" min="0" step="1" data-param="pilotHourly" /></label>
-            <label>Pilot salary <span class="unit">$ / yr</span><input type="number" min="0" step="1000" data-param="pilotSalary" /></label>
-          </div>
-        </details>
-      </section>
-
-      <section class="panel">
-        <h2>Overhead cost</h2>
-        <p class="hint">Everything else the operator pays that isn't capital or drone operations: salaries for its own staff, rent, software, legal, accounting, marketing. It's added to the cost the price has to recover, so it raises break-even and lowers profit, NPV and ROI.</p>
-        <div class="grid2">
-          <label class="span2">Overhead <span class="unit">$ per year</span><input type="number" min="0" step="1000" data-param="overheadAnnual" /></label>
-        </div>
-        <p class="hint gap-top" id="overhead-hint"></p>
-      </section>
-
-      <section class="panel">
-        <h2>Service penalties</h2>
-        <div class="grid2">
-          <label>Late specimen cost <span class="unit">$ / specimen / hr late</span><input type="number" min="0" step="0.1" data-param="delayCostPerHr" /></label>
-        </div>
-      </section>
-
-      <section class="panel">
-        <h2>Delivery success rate</h2>
-        <p class="hint">Share of deliveries that arrive intact and accepted. Each simulated day draws its own rate: the average ± the day-to-day spread (one standard deviation). Couriers get a wider spread because traffic jams cause missed hand-offs and expired specimens. Every failed specimen pays the penalty below.</p>
-        <div class="grid2">
-          <label>Drone success <span class="unit">% of deliveries</span><input type="number" min="0" max="100" step="0.1" data-param="droneSuccessPct" /></label>
-          <label>Drone day-to-day spread <span class="unit">± % points</span><input type="number" min="0" max="50" step="0.1" data-param="droneSuccessSdPct" /></label>
           <label>Courier success <span class="unit">% of deliveries</span><input type="number" min="0" max="100" step="0.1" data-param="courierSuccessPct" /></label>
-          <label>Courier day-to-day spread <span class="unit">± % points (traffic)</span><input type="number" min="0" max="50" step="0.1" data-param="courierSuccessSdPct" /></label>
-          <label class="span2">Failed delivery penalty <span class="unit">$ per failed specimen, drone and courier</span><input type="number" min="0" step="1" data-param="failPenalty" /></label>
         </div>
         <p class="hint gap-top" id="success-hint"></p>
+        <p class="term-total" id="tt-lost"></p>
       </section>
 
-      <section class="panel">
-        <h2>Pricing and finance</h2>
+      <section class="panel mdp-term">
+        <div class="panel-head"><h2><span class="mdp-sym">c<sub>e</sub></span> End-of-day penalty</h2></div>
+        <p class="hint">Each specimen still waiting when operations close pays this penalty (drones and courier alike).</p>
+        <div class="grid2">
+          <label class="span2">End-of-day penalty <span class="unit">$ per specimen waiting at closing</span><input type="number" min="0" step="1" data-param="endOfDayPenalty" /></label>
+        </div>
+        <p class="term-total" id="tt-eod"></p>
+      </section>
+
+      <section class="panel mdp-term">
+        <div class="panel-head"><h2><span class="mdp-sym">w<sub>ij</sub></span> Profit per delivery</h2></div>
+        <p class="hint">Price charged per delivered specimen minus its variable cost. The break-even price p<sub>F</sub> is where total profit covers all costs above.</p>
         <div class="grid2">
           <label class="span2">Base price per specimen
             <select data-param="pricing">
@@ -269,31 +264,50 @@
           </label>
           <label>Custom price <span class="unit">$ / specimen</span><input type="number" min="0" step="0.5" data-param="pricePerSpecimen" /></label>
           <label>Markup <span class="unit">%</span><input type="number" min="0" step="1" data-param="markupPct" /></label>
-          <label>Discount rate <span class="unit">% / yr</span><input type="number" min="0" max="50" step="0.5" data-param="discountPct" /></label>
-          <label>Investment period <span class="unit">years</span><input type="number" min="1" max="20" step="1" data-param="years" /></label>
         </div>
+        <p class="term-total" id="tt-profit"></p>
       </section>
 
       <section class="panel">
-        <h2>Fleet and service goal</h2>
-        <div class="grid2">
-          <label class="span2">Service goal
-            <select data-param="goalType">
-              <option value="pickup">Drone reaches pickup within X min</option>
-              <option value="ontime">Specimens within the delivery promise</option>
-            </select>
-          </label>
-          <label>Pickup within <span class="unit">min</span><input type="number" min="1" step="1" data-param="targetWait" /></label>
-          <label>For at least <span class="unit">%</span><input type="number" min="1" max="100" step="1" data-param="targetPct" /></label>
-          <label>Fleet size
-            <select data-param="fleetMode">
-              <option value="auto">Smallest that meets goal</option>
-              <option value="fixed">Fixed number</option>
-            </select>
-          </label>
-          <label>Fixed fleet <span class="unit">drones</span><input type="number" min="1" step="1" data-param="fixedDrones" /></label>
-          <label class="span2">Simulated days <span class="unit">per fleet size</span><input type="number" min="1" max="200" step="1" data-param="reps" /></label>
-        </div>
+        <details class="sub flush">
+          <summary><h2>Simulation settings</h2></summary>
+          <p class="hint">Not part of the MDP: how the simulator searches fleet sizes and smaller modelling options.</p>
+          <div class="grid2">
+            <label class="span2">Service goal
+              <select data-param="goalType">
+                <option value="pickup">Drone reaches pickup within X min</option>
+                <option value="ontime">Specimens within the delivery promise</option>
+              </select>
+            </label>
+            <label>Pickup within <span class="unit">min</span><input type="number" min="1" step="1" data-param="targetWait" /></label>
+            <label>For at least <span class="unit">%</span><input type="number" min="1" max="100" step="1" data-param="targetPct" /></label>
+            <label class="span2">Simulated days <span class="unit">per fleet size</span><input type="number" min="1" max="200" step="1" data-param="reps" /></label>
+            <label class="span2">Enter facility volume as
+              <select data-param="demandUnit">
+                <option value="day">Specimens per day</option>
+                <option value="yr">Analyses (specimens) per year</option>
+              </select>
+            </label>
+            <label>Drone day-to-day spread <span class="unit">± % points</span><input type="number" min="0" max="50" step="0.1" data-param="droneSuccessSdPct" /></label>
+            <label>Courier day-to-day spread <span class="unit">± % points (traffic)</span><input type="number" min="0" max="50" step="0.1" data-param="courierSuccessSdPct" /></label>
+            <label>Minimum runs <span class="unit">per facility / day</span><input type="number" min="0" step="1" data-param="courierMinRuns" /></label>
+            <label>Handling <span class="unit">$ per specimen</span><input type="number" min="0" step="0.1" data-param="courierPerSpecimen" /></label>
+            <label>Battery priced by
+              <select data-param="packPricing">
+                <option value="pack">$ per pack</option>
+                <option value="kwh">$ per kWh</option>
+              </select>
+            </label>
+            <label>Battery cost <span class="unit">$ / kWh</span><input type="number" min="0" step="10" data-param="batteryPerKWh" /></label>
+            <label class="check span2"><input type="checkbox" data-param="existingDocksCapex" /> Count midpoint docks as new purchases</label>
+          </div>
+        </details>
+      </section>
+
+      <section class="panel" id="downstream-panel" hidden>
+        <h2>Receiving lab</h2>
+        <label>Destination name<input type="text" id="downstream-name" /></label>
+        <p class="hint gap-top">Drag the lab marker to change its location. The fixed-wing leg is shown for context and excluded from the comparison cost.</p>
       </section>
 
       <div class="actions">
@@ -516,7 +530,7 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-  <script src="sim.js?v=31"></script>
-  <script src="app.js?v=41"></script>
+  <script src="sim.js?v=32"></script>
+  <script src="app.js?v=42"></script>
 </body>
 </html>

@@ -51,7 +51,7 @@
       maintPerFlightHr: 8, serviceAnnual: 500, repairPct: 10, dockUpkeep: 5000, facilityPadUpkeep: 1500,
       pilotPay: 'salary', pilotHourly: 45, pilotSalary: 55000, dronesPerPilot: 20,
       // Service penalties
-      delayCostPerHr: 0, lostSpecimenCost: 50,
+      delayCostPerHr: 0, lostSpecimenCost: 50, endOfDayPenalty: 10,
       // Overhead: Axio's other costs (staff, rent, software, admin...), $ per year
       // ~$75k/yr: part-time ops/compliance staff (~$40k), fleet software (~$10k), office, legal and accounting (~$25k)
       overheadAnnual: 75000,
@@ -161,7 +161,7 @@
       fleetMode: 'auto', fixedDrones: 5, sparePacksPerDrone: 0,
       courierSpecimensPerRun: 10, courierRate: 45, courierPerKm: 0.78,
       syntheticScenario: true, noLossPolicy: true, longtailSpeedReviewed: true, hybridBusinessAssumptions: true,
-      dronesPerPilot: 20, delayCostPerHr: 0,
+      dronesPerPilot: 20, delayCostPerHr: 2, endOfDayPenalty: 10,
       droneSuccessPct: 100, droneSuccessSdPct: 0, courierSuccessPct: 100,
       courierSuccessSdPct: 0, failPenalty: 0, lostSpecimenCost: 0,
       // Weather: 120 rain days a year, 61% moderate/heavy (about 73 affected days),
@@ -964,7 +964,7 @@
       { label: 'Fixed cost per drone-hour (c_F)', value: money2(x.fixedPerDroneHr), sub: 'drone capital, insurance, service, repairs, pilots' },
       { label: 'Total operating costs', value: `${money(x.opex)} / yr`, sub: `${money2(x.opexPerSpecimen)} per specimen · ${x.pilots} remote pilot${x.pilots === 1 ? '' : 's'}` },
       { label: 'Fixed operating costs (TC_o)', value: `${kmoney(x.TCo)} / yr`, sub: `incl. ${kmoney(x.capRecovery)} / yr equivalent capital` },
-      { label: 'Service penalties', value: `${money(x.penaltyYr)} / yr`, sub: `late ${money(x.penalties.delay)} · lost ${money(x.penalties.lost)} · failed deliveries ${money(x.penalties.failed)} (courier would pay ${money(cc.parts.penalties * p.daysPerYear)})` },
+      { label: 'Service penalties', value: `${money(x.penaltyYr)} / yr`, sub: `late ${money(x.penalties.delay)} · lost ${money(x.penalties.lost)} · failed deliveries ${money(x.penalties.failed)} · end of day ${money(x.penalties.endOfDay)} (courier would pay ${money(cc.parts.penalties * p.daysPerYear)})` },
       { label: 'Overhead', value: `${money(x.overheadYr)} / yr`, sub: x.overheadYr ? `${money2(x.overheadPerSpecimen)} per specimen · staff, rent and other costs outside capex and operations` : 'none entered · add the operator’s other costs in the Overhead cost input' },
     ]);
 
@@ -1034,6 +1034,7 @@
       ['Late penalties', x.penalties.delay, C.red],
       ['Lost specimens', x.penalties.lost, C.red],
       ['Failed deliveries', x.penalties.failed, C.red],
+      ['End-of-day penalty', x.penalties.endOfDay, C.red],
       ...(x.overheadYr ? [['Overhead', x.overheadYr, C.ink]] : []),
     ];
     $('cost-sub').textContent = `${money(x.opex)} / yr operating + ${money(x.penaltyYr)} penalties${x.overheadYr ? ` + ${money(x.overheadYr)} overhead` : ''}`;
@@ -1625,6 +1626,34 @@
     $('inv-foot').textContent = `${capNote} Drone: ${fmt(e.specimensPerDay)} delivered and ${fmt(e.retainedPerDay)} remain at origin per day. Courier estimate: ${fmt(best.courier.specimensPerDay)} delivered and ${fmt(best.courier.retainedPerDay)} remain at origin per day. Cost comparisons may cover different delivered volumes. Service goal ${best.fixed ? (e.pctWithin >= p.targetPct ? 'met' : 'not met') : best.need !== null ? 'met' : 'not met'} at this fleet size. Full detail is under Advanced Analytics.`;
 
     drawInvestorChart(v);
+    renderTermTotals();
+  }
+
+  // One computed total per MDP term, shown at the foot of its input panel.
+  function renderTermTotals() {
+    if (!result) return;
+    const { p, best, fac } = result;
+    const e = best.pick, x = e.econ;
+    const days = Math.max(1, Number(p.daysPerYear) || 1);
+    const opMin = Math.max(1, (Number(p.endHour) - Number(p.startHour)) * 60);
+    const h = Math.max(5, Math.round(Number(p.periodMin) || 30));
+    const periods = opMin / h;
+    const K = e.n;
+    const offered = fac.reduce((a, f) => a + (Number(f.specimens) || 0), 0);
+    const mu = K ? e.specimensPerDay / K / periods : NaN;
+    const fixedYr = x.capRecovery + x.opex - x.annual.variable + (x.overheadYr || 0);
+    const cF = fixedYr / Math.max(1, K) / days;
+    const cvSpec = e.specimensPerDay ? x.variablePerDay / e.specimensPerDay : NaN;
+    const set = (id, html) => { const el = $(id); if (el) el.innerHTML = html; };
+    set('tt-demand', `D = <b>${fmt(offered)}</b> specimens/day requested · ${fmt(offered * days)} / yr`);
+    set('tt-period', `h = <b>${fmt(h)} min</b> · ${fmt(periods, 1)} periods per operating day`);
+    set('tt-capacity', `K = <b>${fmt(K)}</b> drones · μ = <b>${fmt(mu, 2)}</b> deliveries per drone per period · ${fmt(e.flightsPerDay, 1)} flights/day`);
+    set('tt-fixed', `c<sub>F</sub> = <b>${money2(cF)}</b> per drone per day · K·c<sub>F</sub> = ${money(fixedYr)} / yr`);
+    set('tt-variable', `c<sub>v</sub> = <b>${money2(x.variablePerFlight)}</b> per flight · ${money(x.annual.variable)} / yr`);
+    set('tt-delay', `${fmt(e.lateHrPerDay, 1)} specimen-hours late per day × ${money2(Number(p.delayCostPerHr) || 0)} = <b>${money(x.penalties.delay)}</b> / yr`);
+    set('tt-lost', `c<sub>ij</sub> = <b>${money2(x.lostUnit)}</b> per lost specimen · ${fmt(e.lostPerDay, 1)} lost + ${fmt(e.failedPerDay, 1)} failed per day = ${money(x.penalties.lost + x.penalties.failed)} / yr`);
+    set('tt-eod', `${fmt(e.retainedPerDay, 1)} specimens waiting at closing per day = <b>${money(x.penalties.endOfDay)}</b> / yr`);
+    set('tt-profit', `w = price ${money2(x.price)} − c<sub>v</sub> ${money2(cvSpec)} = <b>${money2(x.price - cvSpec)}</b> per delivered specimen · break-even p<sub>F</sub> = <b>${money2(x.breakEven)}</b>`);
   }
 
   function drawInvestorChart(v) {
