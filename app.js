@@ -53,7 +53,8 @@
       // Service penalties
       delayCostPerHr: 0, lostSpecimenCost: 50,
       // Overhead: Axio's other costs (staff, rent, software, admin...), $ per year
-      overheadAnnual: 0,
+      // ~$75k/yr: part-time ops/compliance staff (~$40k), fleet software (~$10k), office, legal and accounting (~$25k)
+      overheadAnnual: 75000,
       // Pricing and finance
       pricing: 'courier', pricePerSpecimen: 15, markupPct: 15, discountPct: 8, years: 5,
       // Fleet and service goal
