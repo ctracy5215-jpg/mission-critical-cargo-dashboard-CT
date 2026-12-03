@@ -186,9 +186,9 @@
     s.facilities = [
       { id: 'airport', name: 'Airport', type: 'hub', specimens: 0, lat: 34.9157, lng: -81.9565 },
       { id: 'hospital', name: 'Hospital', type: 'hub', specimens: 0, lat: 34.9686, lng: -81.9465, dest: 'airport' },
-      { id: 'clinic1', name: 'Clinic 1', type: 'clinic', specimens: 50, lat: 34.998, lng: -81.901, dest: 'hospital' },
-      { id: 'clinic2', name: 'Clinic 2', type: 'clinic', specimens: 50, lat: 34.940, lng: -82.05, dest: 'hospital' },
-      { id: 'clinic3', name: 'Clinic 3', type: 'clinic', specimens: 50, lat: 35.035, lng: -81.995, dest: 'hospital' },
+      { id: 'clinic1', name: 'Clinic 1', type: 'clinic', specimens: 62, lat: 34.998, lng: -81.901, dest: 'hospital' },
+      { id: 'clinic2', name: 'Clinic 2', type: 'clinic', specimens: 39, lat: 34.940, lng: -82.05, dest: 'hospital' },
+      { id: 'clinic3', name: 'Clinic 3', type: 'clinic', specimens: 49, lat: 35.035, lng: -81.995, dest: 'hospital' },
     ];
     s.docks = [];
     s.downstream = { name: 'Lab direction (approximate)', lat: 36.0957, lng: -79.4378, fromId: 'airport' };
