@@ -378,6 +378,12 @@
             <div class="verdict" id="inv-verdict"></div>
           </div>
           <div class="card">
+            <div class="card-head"><h3>Cost as delivered volume changes</h3><span class="muted small" id="volume-summary"></span></div>
+            <p class="muted small">The drone fleet stays fixed while demand changes. Each point shows delivered specimens per day and the cost per delivered specimen. Hover to see the demand input and specimens remaining at their origins.</p>
+            <div class="chart-box tall"><canvas id="volume-cost-chart" role="img" aria-label="Cost per specimen against delivered volume at a fixed fleet size"></canvas></div>
+            <p class="muted small">Seven demand levels, from one-quarter to twice the current demand, keep each site's relative share. Different modes may deliver different volumes. The ground and hybrid costs use estimated courier charges; the hybrid uses the site assignments below.</p>
+          </div>
+          <div class="card">
             <div class="card-head"><h3>Explore fleet size</h3><span class="muted small" id="throughput-summary"></span></div>
             <label>Number of drones: <output id="story-fleet-value">5</output><input id="story-fleet" type="range" min="1" max="100" step="1" aria-label="Explore number of drones" /></label>
             <h3>Compare delivery operations</h3>
@@ -405,12 +411,6 @@
             <div class="chart-box tall"><canvas id="route-time-chart" role="img" aria-label="Ground and drone delivery times by route"></canvas></div>
             <details><summary>View service numbers</summary><div class="table-wrap"><table id="service-table" aria-label="Speed and delivery effectiveness by operation"></table></div><p class="muted small">The promise rate is the share of all scheduled specimens delivered within the entered delivery promise; specimens left behind or failed do not count as on time.</p></details>
             <p class="muted small">Vehicle travel times use map distance, an adjustable road-distance factor and a synthetic average road speed. They are estimates, not actual road routing or live traffic. Drone weather is simulated; real-world failure rates and delivery promises are not validated.</p>
-          </div>
-          <div class="card">
-            <div class="card-head"><h3>Cost as delivered volume changes</h3><span class="muted small" id="volume-summary"></span></div>
-            <p class="muted small">The drone fleet stays fixed while demand changes. Each point shows delivered specimens per day and the cost per delivered specimen. Hover to see the demand input and specimens remaining at their origins.</p>
-            <div class="chart-box tall"><canvas id="volume-cost-chart" role="img" aria-label="Cost per specimen against delivered volume at a fixed fleet size"></canvas></div>
-            <p class="muted small">Seven demand levels, from one-quarter to twice the current demand, keep each site's relative share. Different modes may deliver different volumes. The ground and hybrid costs use estimated courier charges; the hybrid keeps the site assignments above.</p>
           </div>
           <div class="inv-tiles" id="inv-tiles"></div>
           <div class="card inv-chart">
