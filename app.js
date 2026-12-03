@@ -156,7 +156,7 @@
     s.downstream = { name: 'Receiving lab — Burlington (approximate)', lat: 36.0957, lng: -79.4378, fromId: 's0' };
     Object.assign(s.params, {
       startHour: 8, endHour: 20, daysPerYear: 312, profile: 'flat', speedKmh: 72,
-      demandModel: 'scheduled', containerSlots: 10, holdMin: 0,
+      demandModel: 'scheduled', containerSlots: 10, holdMin: 45,
       pickupMin: 3, dropoffMin: 2, padsPerDock: 4,
       fleetMode: 'auto', fixedDrones: 5, sparePacksPerDrone: 0,
       courierSpecimensPerRun: 10, courierRate: 45, courierPerKm: 0.78,
