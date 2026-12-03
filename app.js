@@ -49,7 +49,7 @@
       // Operating cost rates
       batteryKWh: 0.8, electricityPerKWh: 0.15, packPricing: 'pack', batteryPackCost: 1500, batteryPerKWh: 300, batteryCycles: 500,
       maintPerFlightHr: 15, serviceAnnual: 500, repairPct: 10, dockUpkeep: 5000, facilityPadUpkeep: 1500,
-      pilotPay: 'hourly', pilotHourly: 45, pilotSalary: 65000, dronesPerPilot: 20,
+      pilotPay: 'salary', pilotHourly: 45, pilotSalary: 55000, dronesPerPilot: 20,
       // Service penalties
       delayCostPerHr: 0, lostSpecimenCost: 50,
       // Overhead: Axio's other costs (staff, rent, software, admin...), $ per year
@@ -156,16 +156,16 @@
     Object.assign(s.params, {
       startHour: 8, endHour: 20, daysPerYear: 312, profile: 'flat', speedKmh: 72,
       demandModel: 'scheduled', containerSlots: 10, holdMin: 0,
-      pickupMin: 15, dropoffMin: 15, padsPerDock: 1,
-      fleetMode: 'fixed', fixedDrones: 5, sparePacksPerDrone: 0,
+      pickupMin: 3, dropoffMin: 2, padsPerDock: 4,
+      fleetMode: 'auto', fixedDrones: 5, sparePacksPerDrone: 0,
       courierSpecimensPerRun: 50, courierRate: 45, courierPerKm: 0.78,
       syntheticScenario: true, noLossPolicy: true, longtailSpeedReviewed: true, hybridBusinessAssumptions: true,
       dronesPerPilot: 20, delayCostPerHr: 0,
       droneSuccessPct: 100, droneSuccessSdPct: 0, courierSuccessPct: 100,
       courierSuccessSdPct: 0, failPenalty: 0, lostSpecimenCost: 0,
-      // Model weather as 1.2 grounded hours per 12-hour operating day.
-      // This is one provisional interpretation of 10% downtime.
-      rainDays: 312, adversePct: 100, groundedHours: 1.2,
+      // Weather: 120 rain days a year, 61% moderate/heavy (about 73 affected days),
+      // each with 1.2 grounded hours.
+      rainDays: 120, adversePct: 61, groundedHours: 1.2,
     });
     return s;
   }
