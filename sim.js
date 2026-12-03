@@ -925,6 +925,7 @@
    *   cost/day = runs × ($ per run + $ per road km × road km)
    *            + every specimen × $ handling per specimen
    *            + failed specimens × failed-delivery penalty
+   *            + hours late past the promise × late specimen cost (same rate as drones)
    * Road km = straight-line km × road factor; drive minutes = road km / road speed.
    * Delivery success: each day's success rate is drawn as mean ± day-to-day spread
    * (traffic jams give the courier a wider spread than the drones), clipped to 0–100%.
@@ -979,10 +980,15 @@
       const runCost = runs * (num(p.courierRate) + num(p.courierPerKm) * roadKm);
       const handling = carried * num(p.courierPerSpecimen);
       const failed = carried * (1 - okRate);
-      const penalty = failed * num(p.failPenalty);
+      // Late penalty, charged exactly as for the drones: hours past the promise for
+      // every specimen delivered (successful share only), at the same $ / specimen / hr.
+      const promise = classes[0].promise;
+      const lateHr = selected.reduce((sum, item) => sum + Math.max(0, item.delivered - item.t - promise), 0) / 60 * okRate;
+      const delayPenalty = lateHr * num(p.delayCostPerHr);
+      const penalty = failed * num(p.failPenalty) + delayPenalty;
       const gap = runs ? opMin / runs : Infinity; // runs spread evenly over operating hours
       const avgLeadMin = carried ? selected.reduce((sum, item) => sum + item.delivered - item.t, 0) / carried : NaN;
-      sites.push({ i, d: route.d, name: f.name, specimens: carried, offered: items.length, retained, selected, runs, roadKm, transitMin: transit, avgLeadMin, gap, runCost, handling, failed, penalty, cost: runCost + handling + penalty });
+      sites.push({ i, d: route.d, name: f.name, specimens: carried, offered: items.length, retained, selected, runs, roadKm, transitMin: transit, avgLeadMin, gap, runCost, handling, failed, lateHr, delayPenalty, penalty, cost: runCost + handling + penalty });
     });
     const sum = (k) => sites.reduce((a, q) => a + q[k], 0);
     const carried = sum('specimens');
@@ -1010,7 +1016,8 @@
       // Courier price per specimen delivered, failure penalties included
       perSpecimen: specimensPerDay > 0 ? perDay / specimensPerDay : NaN,
       runsPerDay: sum('runs'),
-      parts: { runs: sum('runCost'), handling: sum('handling'), penalties: sum('penalty') },
+      lateHrPerDay: sum('lateHr'),
+      parts: { runs: sum('runCost'), handling: sum('handling'), penalties: sum('penalty'), late: sum('delayPenalty') },
       failedPerDay,
       successPct: 100 * okRate,
       successDayMinPct: 100 * sorted[0],
@@ -1086,7 +1093,7 @@
           if (event.failed) total.failed += event.items.length;
           else if (event.route === journey.transferRoute) {
             total.delivered += event.items.length;
-            for (const v of event.items) { const lead = event.done - v.t; total.lead += lead; if (lead <= p.promiseMin + 1e-9) total.onTime++; }
+            for (const v of event.items) { const lead = event.done - v.t; total.lead += lead; if (lead <= p.promiseMin + 1e-9) total.onTime++; else total.cost += (lead - p.promiseMin) / 60 * (Number(p.delayCostPerHr) || 0); }
           } else for (const v of event.items) hub.push(v);
         }
         if ((t - start) % 60 === 0 && hub.length) while (hub.length) queue.push({ ready: t, route: journey.transferRoute, batch: hub.splice(0, capacity) });
@@ -1117,7 +1124,7 @@
         if (event.failed) total.failed += event.items.length;
         else if (event.route === journey.transferRoute) {
           total.delivered += event.items.length;
-          for (const v of event.items) { const lead = event.done - v.t; total.lead += lead; if (lead <= p.promiseMin + 1e-9) total.onTime++; }
+          for (const v of event.items) { const lead = event.done - v.t; total.lead += lead; if (lead <= p.promiseMin + 1e-9) total.onTime++; else total.cost += (lead - p.promiseMin) / 60 * (Number(p.delayCostPerHr) || 0); }
         } else hub.push(...event.items);
       }
       total.retainedHospital += hub.length;
@@ -1205,6 +1212,7 @@
           const lead = deliveredAt - item.t;
           ground.delivered++; ground.leadSum += lead;
           if (lead <= deadline + 1e-9) ground.within++;
+          else ground.cost += (lead - deadline) / 60 * (Number(params.delayCostPerHr) || 0);
         }
         available = deliveredAt + travel;
       }
