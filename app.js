@@ -1582,6 +1582,8 @@
     const v = investorNumbers(x, p);
     const docks = fac.length;
     const ok = v.saved > 0;
+    const scenarioNotice = $('scenario-notice');
+    scenarioNotice.hidden = !p.syntheticScenario;
     renderThroughput(best, p);
 
     if (p.courierRate == null) {
