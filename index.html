@@ -16,7 +16,6 @@
       <h1>Mission Critical Cargo Drone Economics</h1>
       <nav class="tabs" role="tablist" aria-label="Views">
         <button role="tab" id="tab-btn-investor" aria-controls="view-investor" aria-selected="true" data-tab="investor">Fleet &amp; delivery economics</button>
-        <button role="tab" id="tab-btn-stories" aria-controls="view-stories" aria-selected="false" data-tab="stories">Map &amp; scenarios</button>
         <button role="tab" id="tab-btn-advanced" aria-controls="results" aria-selected="false" data-tab="advanced">Advanced Analytics</button>
       </nav>
     </div>
@@ -308,14 +307,11 @@
           <label class="btn ghost file-btn">Import setup<input type="file" id="import-input" accept="application/json" /></label>
           <button class="btn ghost" id="reset-btn">Reset sample</button>
         </div>
+        <div class="row"><button class="btn ghost" id="journey-btn">Open 3-clinic journey</button><small id="journey-switch-status" role="status" hidden></small></div>
       </div>
     </aside>
 
     <main class="main">
-      <div class="flow-intro" id="flow-intro">
-        <div><span class="story-eyebrow">STEP 1 · BUILD YOUR NETWORK</span><h2>Start with the map</h2><p>Add and move facilities and charging stops. Edit their names, types, destinations, or remove them in the location panel.</p></div>
-        <div class="flow-actions"><button class="btn" id="journey-btn">Open 3-clinic journey</button><small id="journey-switch-status" role="status" hidden></small></div>
-      </div>
       <div class="map-wrap">
         <div id="map"></div>
         <button type="button" class="btn map-expand" id="map-expand" aria-pressed="false">Expand map</button>
@@ -364,7 +360,6 @@
 
       <section class="investor" id="view-investor" role="tabpanel" aria-labelledby="tab-btn-investor">
         <div class="inv-inner">
-          <p class="warn legacy-journey" hidden>These fleet analytics treat each route independently. For connected clinic-to-airport outcomes, use Map &amp; scenarios.</p>
           <div class="warn" id="inv-error" hidden></div>
           <div class="warn" id="scenario-notice" hidden>Synthetic estimates: courier charges start at $45 per pickup and $0.78 per road kilometer; vehicle specifications and other costs also need verification. Ground routes are estimates, not road-network routing.</div>
           <div class="inv-headline" id="inv-headline">
@@ -421,78 +416,7 @@
         </div>
       </section>
 
-      <section class="stories" id="view-stories" role="tabpanel" aria-labelledby="tab-btn-stories" hidden>
-        <div class="story-page">
-          <div class="story-intro"><span class="story-eyebrow">STEP 2 · CHOOSE YOUR QUESTION</span><h2>What would you like to explore?</h2><p>Choose a hypothesis and compare a drone fleet with one ground vehicle on a route from your map.</p></div>
-          <div class="hypotheses"><strong>Hypotheses to test</strong><ul><li><b>Cost:</b> Drones do not cost less per delivered specimen than ground transport under the selected conditions.</li><li><b>Time-critical reliability:</b> Drones are no more reliable than ground transport at meeting the delivery deadline.</li></ul></div>
-          <section class="journey-card" id="journey-card" hidden>
-            <span class="story-eyebrow">CONNECTED NETWORK · CLINICS → HOSPITAL → AIRPORT</span>
-            <h2>Follow the specimens to the airport</h2>
-            <p class="muted small">Specimens arrive at the hospital and are consolidated for an hourly airport dispatch. Each specimen is counted once when it reaches the airport.</p>
-            <p class="muted small" id="journey-status" aria-live="polite">Calculating connected journey…</p>
-            <div class="journey-controls">
-              <label>Requested specimens <span class="unit">per day across clinics</span><input id="journey-demand" type="number" min="1" max="10000" step="1" /></label>
-              <label>Drone fleet <span class="unit">aircraft</span><input id="journey-fleet" type="number" min="1" max="200" step="1" /></label>
-            </div>
-            <div class="warn" id="journey-error" hidden></div>
-            <div id="journey-output">
-              <div class="story-kpis" id="journey-kpis"></div>
-              <div class="story-visual"><h3>Cost per delivered specimen as demand changes</h3><div class="chart-box tall"><canvas id="journey-chart" role="img" aria-label="Cost per specimen versus daily requested volume for the connected journey"></canvas></div><p id="journey-cutoff" class="cutoff-result"></p></div>
-              <p class="story-note">The chart holds fleet size fixed and tests a range of total daily demand; divide demand by the fleet size to compare volume per drone. Both modes may deliver different quantities. Items that cannot reach the next stop before closing remain at a clinic or at the hospital; no automatic next-day carryover is modeled. Ground uses one vehicle, estimated roads, and a synthetic charge per pickup plus distance; routes are not optimized. Weather affects drones; success assumptions are synthetic. The lab and fixed-wing leg are not simulated.</p>
-            </div>
-          </section>
-          <details class="single-route-details" id="single-route-details" open>
-          <summary>Explore a separate single route</summary>
-          <p class="muted small">Choose an origin and destination from the map. The selected route is highlighted on the map, and moving a location or charging stop updates the comparison. These inputs do not change the full network or its replay.</p>
-          <div class="story-choice" aria-label="Choose a scenario">
-            <button type="button" class="story-choice-btn active" data-story-mode="frequent" aria-pressed="true"><strong>Volume of mission-critical cargo</strong><span>How do volume and fleet size affect cost?</span></button>
-            <button type="button" class="story-choice-btn" data-story-mode="urgent" aria-pressed="false"><strong>Time-critical delivery</strong><span>How often is the deadline met?</span></button>
-          </div>
-          <div class="story-workspace">
-            <div class="story-input-card">
-              <div class="story-section-title"><span>SCENARIO INPUTS</span><h3 id="scenario-title">Frequent trips</h3><p id="scenario-description"></p></div>
-              <div class="story-form">
-                <label>From<select id="scenario-origin" aria-label="Scenario origin"></select></label>
-                <label>To<select id="scenario-destination" aria-label="Scenario destination"></select></label>
-                <label id="scenario-trips-label">Requested payloads <span class="unit">per day</span><input id="scenario-trips" type="number" min="1" max="500" step="1" /></label>
-                <label>Specimens <span class="unit">per payload</span><input id="scenario-payload" type="number" min="1" max="1000" step="1" /></label>
-                <label>Drone fleet <span class="unit">aircraft</span><input id="scenario-drones" type="number" min="1" max="100" step="1" /></label>
-                <label>Delivery deadline <span class="unit">minutes from ready</span><input id="scenario-deadline" type="number" min="1" max="1440" step="1" /></label>
-                <label id="scenario-hour-label">Request ready at <span class="unit">hour of day</span><input id="scenario-hour" type="number" min="0" max="23" step="1" /></label>
-                <label>Courier charge <span class="unit">$ per pickup, synthetic</span><input id="scenario-courier-rate" type="number" min="0" step="1" /></label>
-                <label>Customer price <span class="unit">$ per specimen, optional</span><input id="scenario-price" type="number" min="0" step="0.01" placeholder="Enter a price" /></label>
-              </div>
-              <p class="story-note">Uses the shared operating hours, drone specifications, weather, ground speed and mileage rate. The map replay shows the full network, not this separate single-route comparison.</p>
-              <button type="button" class="btn primary" id="scenario-run">Run scenario comparison</button>
-            </div>
-            <div class="story-output-card">
-              <div class="story-section-title"><span>STEP 3 · SIMULATE AND EXPLORE</span><h3 id="scenario-result-title">One route, two options</h3><p id="scenario-result-sub"></p></div>
-              <div class="warn" id="scenario-error" hidden></div>
-              <div id="scenario-output">
-                <div class="story-kpis" id="scenario-kpis"></div>
-                <div class="story-visual-grid">
-                  <div class="story-visual"><h3 id="scenario-chart-title-a">Daily cost</h3><div class="chart-box"><canvas id="scenario-chart-a" role="img" aria-label="Scenario comparison chart"></canvas></div></div>
-                  <div class="story-visual"><h3 id="scenario-chart-title-b">Delivery outcomes</h3><div class="chart-box"><canvas id="scenario-chart-b" role="img" aria-label="Scenario delivery outcomes"></canvas></div></div>
-                </div>
-                <div class="story-visual story-cutoff">
-                  <h3 id="scenario-cutoff-title">Cost per specimen as volume changes</h3>
-                  <p class="muted small" id="scenario-cutoff-explanation"></p>
-                  <div class="chart-box"><canvas id="scenario-cutoff-chart" role="img" aria-label="Scenario comparison as conditions change"></canvas></div>
-                  <p class="cutoff-result" id="scenario-cutoff-result" aria-live="polite"></p>
-                  <p class="muted small" id="scenario-cutoff-note"></p>
-                </div>
-                <div class="story-detail" id="scenario-detail"></div>
-                <div class="improvement"><strong>Explore improvements</strong><p id="scenario-suggestions"></p><p>Change an input or move a location to compare again. Results update automatically.</p></div>
-              </div>
-            </div>
-          </div>
-          <p class="story-caveat">Synthetic estimates, not established findings. Both modes see the same requests but may deliver different quantities. One ground vehicle returns between runs; its pickup charge includes assumed driver and vehicle costs, and mileage covers the round trip. The volume example uses a higher synthetic courier charge, not verified labor expense. No automatic backup is modeled. Uncollected specimens remain at their origin. The critical scenario models one payload, not priority scheduling alongside regular specimens. Reliability depends on entered success and weather assumptions. Fixed-wing travel, lab arrival and real road routing are not modeled.</p>
-          </details>
-        </div>
-      </section>
-
       <section class="results" id="results" role="tabpanel" aria-labelledby="tab-btn-advanced" hidden>
-        <p class="warn legacy-journey" hidden>These advanced analytics treat each route independently. For connected clinic-to-airport outcomes, use Map &amp; scenarios.</p>
         <div class="empty" id="results-empty">
           <h2>No results yet</h2>
           <p>Place facilities on the map (each one acts as a dock), add midpoint docks if any route is too long for one charge, set the raw inputs on the left, then press <strong>Run simulation</strong>.</p>
@@ -593,6 +517,6 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="sim.js?v=31"></script>
-  <script src="app.js?v=40"></script>
+  <script src="app.js?v=41"></script>
 </body>
 </html>

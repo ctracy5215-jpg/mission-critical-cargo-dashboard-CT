@@ -199,7 +199,6 @@
   let state = load() || journeyScenario();
   let result = null;
   let currentTab = 'investor';
-  let storyMode = 'frequent';
   let mode = 'select';
   let selectedFac = null;
   let stale = false;
@@ -640,7 +639,6 @@
     drawRoutes(); // range and detour change which routes need relay stops
     drawDocks();
     syncControls();
-    if (currentTab === 'stories') renderScenarioStory();
     scheduleRun(); // everything recalculates live
   }
 
@@ -687,7 +685,6 @@
   function scheduleRun(delay = 300) {
     clearTimeout(runTimer);
     setStatus('Recalculating…', true);
-    if (state.journey) { $('journey-status').textContent = 'Recalculating connected journey…'; $('journey-output').hidden = true; }
     runTimer = setTimeout(() => { if (running) runPending = true; else run(); }, delay);
   }
   async function run() {
@@ -695,7 +692,7 @@
     const gen = ++runGen;
     const p = Object.assign({}, state.params);
     const errs = validate(p);
-    if (errs.length) { alertBox(errs.join(' ')); invError(errs.join(' ')); if (state.journey) $('journey-status').textContent = errs.join(' '); setStatus(''); return; }
+    if (errs.length) { alertBox(errs.join(' ')); invError(errs.join(' ')); setStatus(''); return; }
     running = true;
     setStatus('Recalculating…', true);
     stopReplay();
@@ -754,8 +751,6 @@
       stale = false;
       renderResults();
       renderInvestor();
-      renderJourney();
-      if (currentTab === 'stories') renderScenarioStory();
       syncControls();
       if (p.courierRate != null) breakevenVolume(gen);
     } catch (err) {
@@ -1827,227 +1822,9 @@
     else setDrones((Number($('ctl-drones').value) || (result ? result.best.pick.n : 1)) + d);
   }));
 
-  /* ---------------- Connected clinic-to-airport journey ---------------- */
-  let journeyChart = null;
-  let lastJourneyMode = null;
-  function showJourneyState() {
-    $('journey-card').hidden = !state.journey;
-    updateJourneyToggle();
-    document.querySelectorAll('.legacy-journey').forEach((el) => { el.hidden = !state.journey; });
-    const active = !!state.journey;
-    if (active !== lastJourneyMode) { $('single-route-details').open = !active; lastJourneyMode = active; }
-    if (state.journey) {
-      $('journey-demand').value = String(Math.round(totalSpecimens()));
-      $('journey-fleet').value = String(result?.best?.pick?.n || Number(state.params.fixedDrones) || 5);
-    }
-  }
-  function renderJourney() {
-    showJourneyState();
-    if (!state.journey || !result) return;
-    try {
-      const { fac, mids, p, best } = result;
-      const config = { ...state.journey, drones: best.pick.n, reps: Math.min(20, Number(p.reps) || 20) };
-      const run = S.journeyModel(fac, mids, p, config), d = run.drone, g = run.ground;
-      $('journey-status').textContent = 'Connected journey updated.';
-      $('journey-error').hidden = true; $('journey-output').hidden = false;
-      const kpi = (name, cost, delivered, clinic, hub, failed, time, trips) =>
-        `<div class="story-kpi"><small>${name} · COST PER SPECIMEN TO AIRPORT</small><strong>${money2(cost)}</strong><span>${fmt(delivered, 1)} delivered · ${fmt(clinic, 1)} at clinics · ${fmt(hub, 1)} at hospital · ${fmt(failed, 1)} failed / day</span><span>${isFinite(time) ? fmt(time, 1) + ' min average from readiness to airport' : 'No airport deliveries'} · ${fmt(trips, 1)} trips / day across both legs</span></div>`;
-      $('journey-kpis').innerHTML = kpi('DRONE', d.econ.costPerSpecimen, d.specimensPerDay, Math.max(0, d.retainedPerDay - d.retainedAtHospitalPerDay), d.retainedAtHospitalPerDay, d.failedPerDay, d.avgTransitMin, d.flightsPerDay)
-        + kpi('GROUND', g.costPerSpecimen, g.delivered, g.retainedClinic, g.retainedHospital, g.failed, g.leadMin, g.trips);
-      const demand = fac.reduce((sum, f) => sum + Math.max(0, Number(f.specimens) || 0), 0);
-      const levels = [...new Set([0.1, 0.25, 0.5, 0.75, 1, 1.5, 2].map((v) => Math.min(10000, Math.max(1, Math.round(demand * v)))))].sort((a, b) => a - b);
-      const samples = levels.map((level) => {
-        const r = level === Math.round(demand) ? run : S.journeyModel(S.scaleDemand(fac, level), mids, p, config);
-        return { x: r.drone.specimensOfferedPerDay, a: r.drone.econ.costPerSpecimen, b: r.ground.costPerSpecimen,
-          drone: r.drone.specimensPerDay, ground: r.ground.delivered };
-      });
-      if (journeyChart) journeyChart.destroy();
-      journeyChart = new Chart($('journey-chart'), { type: 'line', data: { datasets: [
-        { label: 'Drone', data: samples.map((s) => ({ x: s.x, y: Number.isFinite(s.a) ? s.a : null, delivered: s.drone })), borderColor: C.blue, backgroundColor: C.blue, pointRadius: 4, borderWidth: 2 },
-        { label: 'Ground courier', data: samples.map((s) => ({ x: s.x, y: Number.isFinite(s.b) ? s.b : null, delivered: s.ground })), borderColor: C.ink, backgroundColor: C.ink, pointRadius: 4, borderWidth: 2 },
-      ] }, options: { responsive: true, maintainAspectRatio: false, parsing: false,
-        scales: { x: { type: 'linear', title: { display: true, text: 'Unique specimens requested per day' } }, y: { beginAtZero: true, title: { display: true, text: 'Cost per specimen delivered to airport ($)' } } },
-        plugins: { tooltip: { callbacks: { label: (item) => `${item.dataset.label}: ${money2(item.raw.y)} per delivered specimen; ${fmt(item.raw.delivered, 1)} delivered/day` } } } } });
-      const crossings = S.comparisonCrossings(samples), brackets = crossings.filter((c) => c.kind === 'bracket'), ties = crossings.filter((c) => c.kind === 'tie');
-      const comparable = samples.filter((s) => Number.isFinite(s.a) && Number.isFinite(s.b));
-      $('journey-cutoff').textContent = brackets.length ? `Cost order changes between ${brackets.map((c) => `${fmt(c.from)} and ${fmt(c.to)}`).join('; ')} requested specimens/day.`
-        : ties.length ? `Costs match at ${ties.map((c) => fmt(c.x)).join(', ')} tested specimens/day.` : comparable.length < 2 ? 'Too few comparable delivery outcomes to identify a crossover.' : 'No cost crossover found at the tested volumes.';
-      setupReplay({ replay: run.replay, best: { ctx: run.ctx }, p, fac });
-    } catch (err) {
-      $('journey-status').textContent = 'Connected journey needs attention.';
-      $('journey-error').hidden = false; $('journey-error').textContent = err.message || String(err);
-      $('journey-output').hidden = true;
-    }
-  }
-  $('journey-demand').addEventListener('change', (e) => { setTotalDemand(Math.max(1, Math.min(10000, Number(e.target.value) || 1))); changed(); });
-  $('journey-fleet').addEventListener('change', (e) => setDrones(e.target.value));
-
-  /* ---------------- Scenario stories ---------------- */
-  const scenarioLayer = L.layerGroup();
-  let scenarioChartA = null, scenarioChartB = null, scenarioCutoffChart = null;
-  function renderScenarioCutoff(s, cfg, params, urgent) {
-    // Hold the selected fleet, payload and route fixed while varying demand or
-    // the delivery deadline. Include the current setting as an actual sample.
-    const limit = urgent ? 1440 : Math.max(1, Math.min(500, Math.floor(10000 / cfg.payload)));
-    const selected = urgent ? cfg.deadline : cfg.trips;
-    const values = [...new Set([0.25, 0.5, 0.75, 1, 1.25, 1.5, 2]
-      .map((factor) => Math.max(1, Math.min(limit, Math.round(selected * factor))))
-      .concat([selected]))].sort((a, b) => a - b);
-    const samples = values.map((v) => {
-      const run = v === selected ? s : S.storyModel(state.facilities, params, {
-        ...cfg, docks: midsForRun(), mode: storyMode, reps: s.reps,
-        ...(urgent ? { deadline: v } : { trips: v }),
-      });
-      return { x: urgent ? v : run.demand, a: urgent ? run.drone.onTimePct : run.drone.costPerSpecimen,
-        b: urgent ? run.ground.onTimePct : run.ground.costPerSpecimen, drone: run.drone, ground: run.ground };
-    });
-    const points = (mode, key) => samples.map((p) => ({ x: p.x, y: Number.isFinite(p[key]) ? p[key] : null,
-      delivered: p[mode].delivered, retained: p[mode].retained }));
-    if (scenarioCutoffChart) scenarioCutoffChart.destroy();
-    scenarioCutoffChart = new Chart($('scenario-cutoff-chart'), {
-      type: 'line', data: { datasets: [
-        { label: 'Drone', data: points('drone', 'a'), borderColor: C.blue, backgroundColor: C.blue, pointRadius: 4, borderWidth: 2, tension: 0 },
-        { label: 'Ground courier', data: points('ground', 'b'), borderColor: C.ink, backgroundColor: C.ink, pointRadius: 4, borderWidth: 2, tension: 0 },
-      ] },
-      options: { responsive: true, maintainAspectRatio: false, parsing: false,
-        scales: { x: { type: 'linear', title: { display: true, text: urgent ? 'Deadline (minutes)' : 'Requested specimens per day' } },
-          y: { beginAtZero: true, ...(urgent ? { max: 100 } : {}), title: { display: true, text: urgent ? 'Requests delivered on time (%)' : 'Cost per delivered specimen ($)' } } },
-        plugins: { tooltip: { callbacks: { label: (item) => {
-          const r = item.raw;
-          return `${item.dataset.label}: ${urgent ? `${fmt(r.y, 1)}% on time` : money2(r.y) + ' per delivered specimen'}; ${fmt(r.delivered, 1)} delivered, ${fmt(r.retained, 1)} at origin`;
-        } } } } },
-    });
-    const crossings = S.comparisonCrossings(samples);
-    $('scenario-cutoff-title').textContent = urgent ? 'Deadline performance as time allowed changes' : 'Cost per specimen as volume changes';
-    $('scenario-cutoff-chart').setAttribute('aria-label', urgent ? 'Percentage delivered on time by deadline for drones and ground couriers' : 'Drone and ground courier cost per delivered specimen at different requested daily volumes');
-    $('scenario-cutoff-explanation').textContent = urgent ? `The route, one-payload request, and ${fmt(cfg.drones)}-drone fleet stay fixed. Compare the share of requests delivered within each deadline.` : `The route, payload size, and ${fmt(cfg.drones)}-drone fleet stay fixed. Each point changes the number of requested payloads per day.`;
-    if (urgent) {
-      const better = samples.find((p) => Number.isFinite(p.a) && Number.isFinite(p.b) && p.a > p.b + 1e-9);
-      $('scenario-cutoff-result').textContent = better ? `First tested deadline with a higher drone on-time share: ${fmt(better.x)} minutes.` : 'The drone on-time share is not higher at any tested deadline.';
-      $('scenario-cutoff-note').textContent = 'Points are simulated outcomes under the current weather and success assumptions, not measured reliability. One payload is modeled independently of other traffic.';
-    } else {
-      const brackets = crossings.filter((c) => c.kind === 'bracket');
-      const ties = crossings.filter((c) => c.kind === 'tie');
-      const comparable = samples.filter((p) => Number.isFinite(p.a) && Number.isFinite(p.b));
-      const current = samples.find((p) => p.x === s.demand);
-      const now = current && Number.isFinite(current.a) && Number.isFinite(current.b)
-        ? `At ${fmt(s.demand)} requested per day, drone cost is ${money2(current.a)} and courier cost is ${money2(current.b)} per delivered specimen. ` : '';
-      const describeBracket = (c) => {
-        const from = samples.find((p) => p.x === c.from), to = samples.find((p) => p.x === c.to);
-        return `${from.a > from.b ? 'higher' : 'lower'} at ${fmt(c.from)} and ${to.a > to.b ? 'higher' : 'lower'} at ${fmt(c.to)}`;
-      };
-      const finding = brackets.length ? `Drone cost is ${brackets.slice(0, 3).map(describeBracket).join('; ')} requested specimens/day.`
-        : ties.length ? `Costs match at ${ties.slice(0, 3).map((c) => fmt(c.x)).join(', ')} tested specimens/day.`
-        : comparable.length >= 2 ? 'No cost crossover was found at the tested volumes.' : 'There are too few comparable points to identify a cost crossover.';
-      $('scenario-cutoff-result').textContent = now + finding;
-      $('scenario-cutoff-note').textContent = 'Points are tested scenarios, not an exact optimized cutoff. Each cost divides by that mode’s delivered specimens; the modes can deliver different amounts. Hover over a point for delivered and retained volume. These are synthetic estimates.';
-    }
-  }
-  function scenarioConfigs() {
-    if (!state.storyScenarios) {
-      const fac = state.facilities;
-      const hospital = fac.find((f) => /hospital/i.test(f.name)) || fac.find((f) => Number(f.specimens) > 0) || fac[0];
-      const airport = fac.find((f) => /airport/i.test(f.name)) || fac.find((f) => f.type === 'hub' && f.id !== hospital?.id) || fac.find((f) => f.id !== hospital?.id);
-      const clinic = fac.find((f) => f.id !== hospital?.id && f.id !== airport?.id && Number(f.specimens) > 0) || hospital;
-      const rate = state.params.courierRate == null ? 45 : Number(state.params.courierRate);
-      state.storyScenarios = {
-        frequent: { originId: hospital?.id, destinationId: airport?.id, trips: 12, payload: 10, drones: 1, deadline: 120, readyHour: state.params.startHour, courierRate: Math.max(75, rate), price: null },
-        urgent: { originId: clinic?.id, destinationId: hospital?.id, trips: 1, payload: 1, drones: 1, deadline: 60, readyHour: state.params.startHour, courierRate: rate, price: null },
-      };
-      save();
-    }
-    return state.storyScenarios;
-  }
-  function renderScenarioStory() {
-    if (currentTab !== 'stories') return;
-    const configs = scenarioConfigs(), cfg = configs[storyMode];
-    if (!cfg) return;
-    document.querySelectorAll('[data-story-mode]').forEach((button) => {
-      const selected = button.dataset.storyMode === storyMode;
-      button.classList.toggle('active', selected); button.setAttribute('aria-pressed', String(selected));
-    });
-    const urgent = storyMode === 'urgent';
-    $('scenario-title').textContent = urgent ? 'Time-critical delivery' : 'Volume of mission-critical cargo';
-    $('scenario-description').textContent = urgent ? 'One payload is ready at the selected time. Compare delivery against the deadline.' : 'Payloads arrive evenly across the operating day. Compare daily cost and capacity.';
-    $('scenario-trips-label').hidden = urgent;
-    $('scenario-hour-label').hidden = !urgent;
-    const choices = state.facilities.map((f) => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('');
-    $('scenario-origin').innerHTML = choices; $('scenario-destination').innerHTML = choices;
-    $('scenario-origin').value = cfg.originId || ''; $('scenario-destination').value = cfg.destinationId || '';
-    for (const [id, key] of [['scenario-trips', 'trips'], ['scenario-payload', 'payload'], ['scenario-drones', 'drones'], ['scenario-deadline', 'deadline'], ['scenario-hour', 'readyHour'], ['scenario-courier-rate', 'courierRate'], ['scenario-price', 'price']]) $(id).value = cfg[key] == null ? '' : cfg[key];
-    try {
-      if (!(Number.isInteger(cfg.drones) && cfg.drones >= 1 && cfg.drones <= 100)) throw new Error('Enter a fleet size from 1 to 100.');
-      if (!(Number.isInteger(cfg.payload) && cfg.payload >= 1 && cfg.payload <= 1000)) throw new Error('Enter 1 to 1,000 specimens per payload.');
-      if (!urgent && !(Number.isInteger(cfg.trips) && cfg.trips >= 1 && cfg.trips <= 500)) throw new Error('Enter 1 to 500 requested payloads per day.');
-      if (!urgent && cfg.trips * cfg.payload > 10000) throw new Error('This single-route story supports up to 10,000 specimens per day.');
-      if (!(Number.isFinite(cfg.deadline) && cfg.deadline >= 1)) throw new Error('Enter a positive deadline.');
-      if (!(Number.isFinite(cfg.courierRate) && cfg.courierRate >= 0)) throw new Error('Enter a nonnegative courier charge.');
-      if (cfg.price != null && !(Number.isFinite(cfg.price) && cfg.price >= 0)) throw new Error('Customer price must be nonnegative.');
-      if (urgent && (!Number.isInteger(cfg.readyHour) || cfg.readyHour < state.params.startHour || cfg.readyHour >= state.params.endHour)) throw new Error('The request time must fall within the shared operating hours.');
-      const params = Object.assign({}, state.params, { courierRate: cfg.courierRate });
-      const s = S.storyModel(state.facilities, params, { ...cfg, docks: midsForRun(), mode: storyMode, reps: Math.min(20, Number(params.reps) || 20) });
-      $('scenario-error').hidden = true; $('scenario-output').hidden = false;
-      $('scenario-result-title').textContent = `${s.origin} → ${s.destination}`;
-      $('scenario-result-sub').textContent = `${fmt(s.distanceKm, 1)} km straight line · ${fmt(s.demand)} specimen${s.demand === 1 ? '' : 's'} requested · ${fmt(s.drones)} drone${s.drones === 1 ? '' : 's'} and one vehicle · ${fmt(s.reps)} simulated days`;
-      const kpi = (name, q) => urgent
-        ? `<div class="story-kpi"><small>${name} · within ${fmt(s.deadline)} min</small><strong>${fmt(q.onTimePct, 1)}%</strong><span>Average delivered: ${isFinite(q.leadMin) ? `${fmt(q.leadMin, 1)} min` : 'no deliveries'} · ${fmt(q.retained, 1)} at origin per day · ${money2(q.costPerSpecimen)} per delivered specimen</span></div>`
-        : `<div class="story-kpi"><small>${name} · cost per delivered specimen</small><strong>${money2(q.costPerSpecimen)}</strong><span>${fmt(q.delivered, 1)} delivered · ${fmt(q.retained, 1)} at origin per day</span></div>`;
-      $('scenario-kpis').innerHTML = kpi('DRONE', s.drone) + kpi('GROUND', s.ground);
-      $('scenario-chart-title-a').textContent = urgent ? 'Average delivery time' : 'Cost per operating day';
-      $('scenario-chart-title-b').textContent = urgent ? 'Deadline outcomes' : 'Specimens per day';
-      $('scenario-chart-a').setAttribute('aria-label', urgent ? 'Average drone and ground delivery time' : 'Drone and ground cost per operating day');
-      $('scenario-chart-b').setAttribute('aria-label', urgent ? 'Specimens delivered within the deadline, delivered late, retained or failed' : 'Specimens delivered, retained or failed per day');
-      const a = urgent ? [s.drone.leadMin, s.ground.leadMin] : [s.drone.costPerDay, s.ground.costPerDay];
-      if (scenarioChartA) scenarioChartA.destroy();
-      scenarioChartA = new Chart($('scenario-chart-a'), { type: 'bar', data: { labels: ['Drone', 'Ground'], datasets: [{ label: urgent ? 'Average minutes, delivered only' : 'Estimated cost / day', data: a.map((v) => isFinite(v) ? v : null), backgroundColor: [C.blue, C.ink], borderRadius: 5 }] }, options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, title: { display: true, text: urgent ? 'Minutes' : '$ / day' } } } } });
-      const q = [s.drone, s.ground];
-      const datasets = urgent ? [
-        { label: 'Within deadline', data: q.map((v) => s.demand * v.onTimePct / 100), backgroundColor: C.green },
-        { label: 'Delivered after deadline', data: q.map((v) => Math.max(0, v.delivered - s.demand * v.onTimePct / 100)), backgroundColor: C.blue },
-      ] : [{ label: 'Delivered', data: q.map((v) => v.delivered), backgroundColor: C.blue }];
-      datasets.push({ label: 'At origin', data: q.map((v) => v.retained), backgroundColor: C.amber }, { label: 'Failed', data: q.map((v) => v.failed), backgroundColor: C.red });
-      if (scenarioChartB) scenarioChartB.destroy();
-      scenarioChartB = new Chart($('scenario-chart-b'), { type: 'bar', data: { labels: ['Drone', 'Ground'], datasets }, options: { responsive: true, maintainAspectRatio: false, scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true, title: { display: true, text: 'Specimens per day' } } } } });
-      renderScenarioCutoff(s, cfg, params, urgent);
-      const price = cfg.price == null ? null : Number(cfg.price);
-      $('scenario-detail').textContent = `Drone: ${fmt(s.drone.trips, 1)} trips/day; ground: ${fmt(s.ground.trips, 1)} trips/day. Ground driving distance is estimated at ${fmt(s.roadKm, 1)} km (${fmt(s.roadTravelMin, 1)} minutes each way).` + (price == null ? ' Customer price is optional and separate from cost.' : ` At ${money2(price)} per specimen, estimated daily customer billings are ${money2(s.drone.delivered * price)} for drone and ${money2(s.ground.delivered * price)} for ground, before costs.`);
-      const route = s.ctx.routes.find((r) => s.ctx.facilities[r.o].id === cfg.originId && s.ctx.facilities[r.d].id === cfg.destinationId);
-      $('scenario-suggestions').textContent = !route?.feasible ? 'This drone route is out of range. Try adding or moving a charging stop, then compare again.' : s.drone.retained > 0 ? 'Some requested specimens remain at the origin. Try a different fleet size or route and compare both coverage and cost.' : urgent ? 'Try a different route, fleet size, or deadline to see how delivery time and deadline performance change.' : 'Try changing fleet size or payload volume. Compare delivered quantities as well as cost per specimen.';
-      scenarioLayer.clearLayers();
-      const origin = state.facilities.find((f) => f.id === cfg.originId), dest = state.facilities.find((f) => f.id === cfg.destinationId);
-      if (origin && dest) {
-        const points = route?.path ? route.path.map((i) => [s.ctx.nodes[i].lat, s.ctx.nodes[i].lng]) : [[origin.lat, origin.lng], [dest.lat, dest.lng]];
-        L.polyline(points, { color: route?.feasible ? '#2f6fdb' : '#d64545', weight: 5, opacity: 0.9, dashArray: '8 7', interactive: false }).addTo(scenarioLayer);
-      }
-      if ($('single-route-details').open) { if (!map.hasLayer(scenarioLayer)) scenarioLayer.addTo(map); }
-      else map.removeLayer(scenarioLayer);
-    } catch (err) {
-      $('scenario-error').hidden = false; $('scenario-error').textContent = err.message || String(err);
-      $('scenario-output').hidden = true; scenarioLayer.clearLayers();
-    }
-  }
-  document.querySelectorAll('[data-story-mode]').forEach((b) => b.addEventListener('click', () => { storyMode = b.dataset.storyMode; renderScenarioStory(); }));
-  $('single-route-details').addEventListener('toggle', () => {
-    if ($('single-route-details').open) {
-      renderScenarioStory();
-      [scenarioChartA, scenarioChartB, scenarioCutoffChart].forEach((chart) => chart && chart.resize());
-    } else map.removeLayer(scenarioLayer);
-  });
-  $('scenario-run').addEventListener('click', () => { renderScenarioStory(); $('scenario-result-title').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
-  for (const [id, key] of [['scenario-origin', 'originId'], ['scenario-destination', 'destinationId'], ['scenario-trips', 'trips'], ['scenario-payload', 'payload'], ['scenario-drones', 'drones'], ['scenario-deadline', 'deadline'], ['scenario-hour', 'readyHour'], ['scenario-courier-rate', 'courierRate'], ['scenario-price', 'price']]) {
-    $(id).addEventListener('change', (event) => {
-      const value = event.target.value;
-      scenarioConfigs()[storyMode][key] = key === 'originId' || key === 'destinationId' ? value : value.trim() === '' && key === 'price' ? null : Number(value);
-      save(); renderScenarioStory();
-    });
-  }
-
   // Tabs under the shared map.
   function showTab(name) {
     currentTab = name;
-    showJourneyState();
-    $('flow-intro').hidden = name !== 'stories';
-    document.querySelector('.tb-controls').hidden = name === 'stories';
     document.documentElement.style.setProperty('--topbar-h', document.querySelector('.topbar').offsetHeight + 'px');
     document.querySelectorAll('.tabs [role=tab]').forEach((b) => {
       const on = b.dataset.tab === name;
@@ -2056,19 +1833,14 @@
     });
     $('view-investor').hidden = name !== 'investor';
     $('results').hidden = name !== 'advanced';
-    $('view-stories').hidden = name !== 'stories';
-    if (name === 'stories') {
-      renderScenarioStory();
-    } else {
-      map.removeLayer(scenarioLayer);
-      if ($('tg-routes').checked && !map.hasLayer(layers.routes)) layers.routes.addTo(map);
-      if (!map.hasLayer(layers.drones)) layers.drones.addTo(map);
-      if (rp) { $('replay-bar').hidden = false; document.querySelector('.main').classList.add('has-replay'); }
-    }
+    if ($('tg-routes').checked && !map.hasLayer(layers.routes)) layers.routes.addTo(map);
+    if (!map.hasLayer(layers.drones)) layers.drones.addTo(map);
+    if (rp) { $('replay-bar').hidden = false; document.querySelector('.main').classList.add('has-replay'); }
     if (name === 'advanced') {
       [cashChart, costChart, workChart, fleetChart, sweepChart].forEach((c) => c && c.resize());
     } else if (invChart) invChart.resize();
   }
+
   function initTabs() {
     const tabs = Array.from(document.querySelectorAll('.tabs [role=tab]'));
     tabs.forEach((b, i) => {
@@ -2154,7 +1926,6 @@
     renderFacilities();
     renderDocks();
     fitAll();
-    showJourneyState();
     syncControls();
     scheduleRun(0);
   }
