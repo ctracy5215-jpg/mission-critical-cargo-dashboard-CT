@@ -380,7 +380,7 @@
             <div class="hl-line">
               <span class="hl-part"><b id="hl-be">–</b> <span class="hl-k">drone cost per delivered specimen</span> <span class="info" tabindex="0" role="note" data-tip="The cost per delivered specimen includes annualized capital, operating costs, penalties, and overhead. It excludes the common fixed-wing leg.">i</span></span>
               <span class="hl-vs">vs.</span>
-              <span class="hl-part"><b id="hl-courier">–</b> <span class="hl-k">vehicle cost per delivered specimen</span> <span class="info" tabindex="0" role="note" data-tip="Estimated courier cost per delivered specimen, based on synthetic rates and the modeled vehicle schedule.">i</span></span>
+              <span class="hl-part"><b id="hl-courier">–</b> <span class="hl-k">courier cost per delivered specimen</span> <span class="info" tabindex="0" role="note" data-tip="Estimated courier cost per delivered specimen, based on synthetic rates and the modeled vehicle schedule.">i</span></span>
               <span class="hl-arrow" aria-hidden="true">→</span>
               <span class="hl-part"><b id="hl-saved">–</b> <span class="hl-k">cost saved per specimen</span></span>
             </div>
@@ -390,36 +390,34 @@
             <div class="card-head"><h3>Cost as delivered volume changes</h3><span class="muted small" id="volume-summary"></span></div>
             <p class="muted small">The drone fleet stays fixed while demand changes. Each point shows delivered specimens per day and the cost per delivered specimen. Hover to see the demand input and specimens remaining at their origins.</p>
             <div class="chart-box tall"><canvas id="volume-cost-chart" role="img" aria-label="Cost per specimen against delivered volume at a fixed fleet size"></canvas></div>
-            <p class="muted small">Seven demand levels, from one-quarter to twice the current demand, keep each site's relative share. Different modes may deliver different volumes. The ground and hybrid costs use estimated courier charges; the hybrid uses the site assignments below.</p>
+            <p class="muted small">Seven demand levels, from one-quarter to twice the current demand, keep each site's relative share. Different modes may deliver different volumes. The courier costs use estimated courier charges.</p>
           </div>
           <div class="card">
             <div class="card-head"><h3>Explore fleet size</h3><span class="muted small" id="throughput-summary"></span></div>
             <label>Number of drones: <output id="story-fleet-value">5</output><input id="story-fleet" type="range" min="1" max="100" step="1" aria-label="Explore number of drones" /></label>
             <h3>Compare delivery operations</h3>
-            <p class="muted small">Choose the origins served by drones in the hybrid. Vehicles serve the other origins; change the selections to explore different mixes.</p>
-            <fieldset><legend>Hybrid drone origins</legend><div id="hybrid-sites"></div></fieldset>
-            <div class="table-wrap"><table id="hybrid-table" aria-label="All-ground, hybrid and all-drone comparison"></table></div>
-            <p class="muted small">All three start with the same demand, but may deliver different quantities or miss the delivery promise; compare coverage and on-time percentage before comparing unit costs. The initial hybrid selects the three longest routes, not an optimized mix. Assignments are by origin and do not automatically switch to vehicles during weather or capacity shortfalls. Ground costs are per-site estimates, not optimized multi-stop routes; standby vehicle and shared overhead costs may be missing. Drone results average simulated days; ground uses one representative demand day. The common fixed-wing leg is excluded.</p>
+            <div class="table-wrap"><table id="compare-table" aria-label="Courier and drone comparison"></table></div>
+            <p class="muted small">Both start with the same demand, but may deliver different quantities or miss the delivery promise; compare coverage and on-time percentage before comparing unit costs. Courier costs are per-site estimates, not optimized multi-stop routes. Drone results average simulated days; the courier uses one representative demand day.</p>
             <p class="muted small" id="story-comparison"></p>
             <div class="story-grid">
               <div><h3>Trips and specimens per day</h3><div class="chart-box tall"><canvas id="throughput-chart" role="img" aria-label="Completed drone trips and delivered specimens per day by fleet size"></canvas></div></div>
-              <div><h3>Cost per delivered specimen</h3><div class="chart-box tall"><canvas id="story-cost-chart" role="img" aria-label="Drone, hybrid and vehicle cost per delivered specimen by fleet size"></canvas></div></div>
+              <div><h3>Cost per delivered specimen</h3><div class="chart-box tall"><canvas id="story-cost-chart" role="img" aria-label="Drone and courier cost per delivered specimen by fleet size"></canvas></div></div>
             </div>
             <div class="table-wrap"><table id="story-table" aria-label="Fleet size comparison"></table></div>
-            <p class="muted small">Averages across simulated days. Specimens not delivered within the operating window remain at their originating site. Drone and vehicle totals may differ; compare coverage as well as cost.</p>
+            <p class="muted small">Averages across simulated days. Specimens not delivered within the operating window remain at their originating site. Drone and courier totals may differ; compare coverage as well as cost.</p>
           </div>
           <div class="card">
             <h3>Speed and delivery effectiveness</h3>
             <p class="muted small">Average time starts when specimens are ready and ends after unloading; it covers delivered specimens only. The second chart shows how much of the daily demand is delivered or remains at the origin.</p>
             <div class="story-grid">
-              <div><h3>Average delivery time</h3><div class="chart-box tall"><canvas id="delivery-time-chart" role="img" aria-label="Average delivery time for ground, hybrid and drone operations"></canvas></div></div>
+              <div><h3>Average delivery time</h3><div class="chart-box tall"><canvas id="delivery-time-chart" role="img" aria-label="Average delivery time for courier and drone"></canvas></div></div>
               <div><h3>Daily delivery outcomes</h3><div class="chart-box tall"><canvas id="delivery-coverage-chart" role="img" aria-label="Delivered, retained and failed specimens by operation"></canvas></div></div>
             </div>
             <h3>Delivery time by route</h3>
             <p class="muted small">Each bar shows the average for specimens delivered on that route, including waiting, loading, travel and unloading. Ground and drone may deliver different specimens.</p>
             <div class="chart-box tall"><canvas id="route-time-chart" role="img" aria-label="Ground and drone delivery times by route"></canvas></div>
             <details><summary>View service numbers</summary><div class="table-wrap"><table id="service-table" aria-label="Speed and delivery effectiveness by operation"></table></div><p class="muted small">The promise rate is the share of all scheduled specimens delivered within the entered delivery promise; specimens left behind or failed do not count as on time.</p></details>
-            <p class="muted small">Vehicle travel times use map distance, an adjustable road-distance factor and a synthetic average road speed. They are estimates, not actual road routing or live traffic. Drone weather is simulated; real-world failure rates and delivery promises are not validated.</p>
+            <p class="muted small">Courier travel times use map distance, an adjustable road-distance factor and a synthetic average road speed. They are estimates, not actual road routing or live traffic. Drone weather is simulated; real-world failure rates and delivery promises are not validated.</p>
           </div>
           <div class="inv-tiles" id="inv-tiles"></div>
           <div class="card inv-chart">
@@ -531,6 +529,6 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="sim.js?v=32"></script>
-  <script src="app.js?v=44"></script>
+  <script src="app.js?v=45"></script>
 </body>
 </html>

@@ -712,19 +712,6 @@
       });
       const best = Object.assign({ ctx, courier, padSites: used.padSites, midsUsed: used.midsUsed }, fs);
 
-      // Start with a small, editable set of the longest origin routes. These are
-      // illustrative assignments, not an optimized dispatch policy.
-      if (!Array.isArray(state.hybridDroneSites)) {
-        state.hybridDroneSites = [...ctx.routes].sort((a, b) => b.straight - a.straight)
-          .slice(0, Math.min(3, ctx.routes.length)).map((r) => ctx.facilities[r.o].id);
-        save();
-      }
-      setProgress(0.97, 'Comparing the hybrid operation…');
-      await tick();
-      const hybridSweep = fs.sweep.map((e) => ({ n: e.n, ...S.hybridModel(ctx, e.n, reps, state.hybridDroneSites, mids.length) }));
-      best.hybridSweep = hybridSweep;
-      best.hybrid = hybridSweep.find((h) => h.n === fs.pick.n);
-
       // Fixed fleet, common scheduled demand levels; plot actual delivered
       // volume so a capacity ceiling cannot masquerade as additional output.
       const baselineDemand = fac.reduce((sum, f) => sum + Math.max(0, Number(f.specimens) || 0), 0);
@@ -737,8 +724,7 @@
         const setup = setupFor(S.scaleDemand(fac, offered), mids, p);
         const drone = S.evaluateFleet(setup.ctx, fs.pick.n, volumeReps, p.targetWait);
         drone.econ = setup.econFor(drone);
-        volumePoints.push({ offered, drone, ground: setup.courier,
-          hybrid: S.hybridModel(setup.ctx, fs.pick.n, volumeReps, state.hybridDroneSites, mids.length) });
+        volumePoints.push({ offered, drone, ground: setup.courier });
       }
       best.volumePoints = volumePoints;
 
@@ -1464,39 +1450,22 @@
   function renderThroughput(best, p) {
     const e = best.pick;
     const sweep = best.sweep;
-    const hybrid = best.hybrid;
-    const hybridSites = $('hybrid-sites');
-    const origins = [...new Set(best.ctx.routes.map((r) => r.o))];
-    hybridSites.innerHTML = origins.map((i) => {
-      const f = best.ctx.facilities[i];
-      return `<label><input type="checkbox" data-hybrid-site="${esc(f.id)}" ${state.hybridDroneSites.includes(f.id) ? 'checked' : ''} /> ${esc(f.name)}</label>`;
-    }).join('');
-    hybridSites.querySelectorAll('[data-hybrid-site]').forEach((input) => input.addEventListener('change', () => {
-      const id = input.dataset.hybridSite;
-      state.hybridDroneSites = state.hybridDroneSites.filter((s) => s !== id);
-      if (input.checked) state.hybridDroneSites.push(id);
-      changed(true);
-    }));
     const rows = [
-      ['All ground', 0, best.courier.specimensPerDay, best.courier.retainedPerDay, best.courier.failedPerDay, best.courier.perSpecimen, best.courier.onTimePct],
-      ['Hybrid', hybrid.drone ? hybrid.drone.specimensPerDay : 0, hybrid.ground.specimensPerDay, hybrid.retained, hybrid.failed, hybrid.perSpecimen, hybrid.onTimePct],
-      ['All drone', e.specimensPerDay, 0, e.retainedPerDay, e.failedPerDay, e.econ.costPerSpecimen, e.onTimePct],
+      ['Courier', best.courier.specimensPerDay, best.courier.retainedPerDay, best.courier.failedPerDay, best.courier.perSpecimen, best.courier.onTimePct],
+      ['Drone', e.specimensPerDay, e.retainedPerDay, e.failedPerDay, e.econ.costPerSpecimen, e.onTimePct],
     ];
-    $('hybrid-table').innerHTML = '<thead><tr><th>Operation</th><th>Drone specimens/day</th><th>Ground specimens/day</th><th>Remain at origin/day</th><th>Failed/day</th><th>Within promise</th><th>Cost/delivered specimen</th></tr></thead><tbody>' + rows.map((r) =>
-      `<tr><th scope="row">${r[0]}</th><td>${fmt(r[1], 1)}</td><td>${fmt(r[2], 1)}</td><td>${fmt(r[3], 1)}</td><td>${fmt(r[4], 1)}</td><td>${fmt(r[6], 1)}%</td><td>${p.courierRate == null && r[0] !== 'All drone' ? 'Not entered' : money2(r[5])}</td></tr>`).join('') + '</tbody>';
+    $('compare-table').innerHTML = '<thead><tr><th>Operation</th><th>Delivered/day</th><th>Remain at origin/day</th><th>Failed/day</th><th>Within promise</th><th>Cost/delivered specimen</th></tr></thead><tbody>' + rows.map((r) =>
+      `<tr><th scope="row">${r[0]}</th><td>${fmt(r[1], 1)}</td><td>${fmt(r[2], 1)}</td><td>${fmt(r[3], 1)}</td><td>${fmt(r[5], 1)}%</td><td>${p.courierRate == null && r[0] !== 'Drone' ? 'Not entered' : money2(r[4])}</td></tr>`).join('') + '</tbody>';
     const ground = best.courier;
-    const ds = hybrid.drone ? hybrid.drone.specimensPerDay : 0;
-    const weightedLead = hybrid.delivered ? ((ds ? ds * hybrid.drone.avgTransitMin : 0) + (hybrid.ground.specimensPerDay ? hybrid.ground.specimensPerDay * hybrid.ground.leadMin : 0)) / hybrid.delivered : NaN;
     const service = [
-      ['All ground', ground.specimensPerDay, ground.retainedPerDay, ground.failedPerDay, ground.leadMin, ground.onTimePct],
-      ['Hybrid', hybrid.delivered, hybrid.retained, hybrid.failed, weightedLead, hybrid.onTimePct],
-      ['All drone', e.specimensPerDay, e.retainedPerDay, e.failedPerDay, e.avgTransitMin, e.onTimePct],
+      ['Courier', ground.specimensPerDay, ground.retainedPerDay, ground.failedPerDay, ground.leadMin, ground.onTimePct],
+      ['Drone', e.specimensPerDay, e.retainedPerDay, e.failedPerDay, e.avgTransitMin, e.onTimePct],
     ];
     $('service-table').innerHTML = '<thead><tr><th>Operation</th><th>Average ready-to-unloaded time</th><th>Within promise</th><th>Delivered/day</th><th>Remain at origin/day</th><th>Failed/day</th></tr></thead><tbody>' + service.map((r) =>
       `<tr><th scope="row">${r[0]}</th><td>${fmt(r[4], 1)} min</td><td>${fmt(r[5], 1)}%</td><td>${fmt(r[1], 1)}</td><td>${fmt(r[2], 1)}</td><td>${fmt(r[3], 1)}</td></tr>`).join('') + '</tbody>';
     if (deliveryTimeChart) deliveryTimeChart.destroy();
     deliveryTimeChart = new Chart($('delivery-time-chart'), {
-      type: 'bar', data: { labels: service.map((r) => r[0]), datasets: [{ label: 'Average minutes', data: service.map((r) => isFinite(r[4]) ? r[4] : null), backgroundColor: [C.ink, C.green, C.blue], borderRadius: 4 }] },
+      type: 'bar', data: { labels: service.map((r) => r[0]), datasets: [{ label: 'Average minutes', data: service.map((r) => isFinite(r[4]) ? r[4] : null), backgroundColor: [C.ink, C.blue], borderRadius: 4 }] },
       options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, title: { display: true, text: 'Minutes per delivered specimen' } } } },
     });
     if (deliveryCoverageChart) deliveryCoverageChart.destroy();
@@ -1512,7 +1481,7 @@
     if (routeTimeChart) routeTimeChart.destroy();
     routeTimeChart = new Chart($('route-time-chart'), {
       type: 'bar', data: { labels: routeData.map((q) => `${best.ctx.facilities[q.route.o].name} → ${best.ctx.facilities[q.route.d].name}`), datasets: [
-        { label: 'Ground', data: routeData.map((q) => q.ground && isFinite(q.ground.avgLeadMin) ? q.ground.avgLeadMin : null), backgroundColor: C.ink },
+        { label: 'Courier', data: routeData.map((q) => q.ground && isFinite(q.ground.avgLeadMin) ? q.ground.avgLeadMin : null), backgroundColor: C.ink },
         { label: 'Drone', data: routeData.map((q) => isFinite(q.drone.avgLeadMin) ? q.drone.avgLeadMin : null), backgroundColor: C.blue },
       ] },
       options: { responsive: true, maintainAspectRatio: false, indexAxis: 'y', scales: { x: { beginAtZero: true, title: { display: true, text: 'Average minutes per delivered specimen' } } } },
@@ -1522,9 +1491,8 @@
     const vp = best.volumePoints;
     volumeCostChart = new Chart($('volume-cost-chart'), {
       type: 'line', data: { datasets: [
-        { label: 'All ground', borderColor: C.ink, backgroundColor: C.ink, data: vp.map((q) => ({ x: q.ground.specimensPerDay, y: p.courierRate == null ? null : q.ground.perSpecimen, offered: q.offered, retained: q.ground.retainedPerDay })) },
-        { label: 'Hybrid', borderColor: C.green, backgroundColor: C.green, data: vp.map((q) => ({ x: q.hybrid.delivered, y: p.courierRate == null ? null : q.hybrid.perSpecimen, offered: q.offered, retained: q.hybrid.retained })) },
-        { label: 'All drone', borderColor: C.blue, backgroundColor: C.blue, data: vp.map((q) => ({ x: q.drone.specimensPerDay, y: q.drone.econ.costPerSpecimen, offered: q.offered, retained: q.drone.retainedPerDay })) },
+        { label: 'Courier', borderColor: C.ink, backgroundColor: C.ink, data: vp.map((q) => ({ x: q.ground.specimensPerDay, y: p.courierRate == null ? null : q.ground.perSpecimen, offered: q.offered, retained: q.ground.retainedPerDay })) },
+        { label: 'Drone', borderColor: C.blue, backgroundColor: C.blue, data: vp.map((q) => ({ x: q.drone.specimensPerDay, y: q.drone.econ.costPerSpecimen, offered: q.offered, retained: q.drone.retainedPerDay })) },
       ].map((d) => Object.assign({ borderWidth: 2, pointRadius: 4, tension: 0 }, d)) },
       options: { responsive: true, maintainAspectRatio: false,
         plugins: { tooltip: { callbacks: { afterLabel: (item) => `Demand input: ${fmt(item.raw.offered)} / day; at origin: ${fmt(item.raw.retained, 1)} / day` } } },
@@ -1533,7 +1501,7 @@
     $('throughput-summary').textContent = `${fmt(e.n)} drones: ${fmt(e.flightsPerDay, 1)} trips/day · ${fmt(e.specimensPerDay, 1)} specimens/day · ${fmt(e.retainedPerDay, 1)} remain at origin`;
     const delta = e.econ.costPerSpecimen - best.courier.perSpecimen;
     $('story-comparison').textContent = p.courierRate != null && isFinite(delta)
-      ? `${delta === 0 ? 'Drone and vehicle unit costs are equal.' : `Drone delivery is ${money2(Math.abs(delta))} per specimen ${delta > 0 ? 'more expensive' : 'less expensive'} than the modeled vehicle option.`} Drones deliver ${fmt(e.specimensPerDay)} per day; the vehicle model delivers ${fmt(best.courier.specimensPerDay)}.`
+      ? `${delta === 0 ? 'Drone and courier unit costs are equal.' : `Drone delivery is ${money2(Math.abs(delta))} per specimen ${delta > 0 ? 'more expensive' : 'less expensive'} than the courier.`} Drones deliver ${fmt(e.specimensPerDay)} per day; the vehicle model delivers ${fmt(best.courier.specimensPerDay)}.`
       : 'Enter a courier charge to compare unit costs.';
     const keyFleets = new Set([5, 10, 15, 20, 100, e.n]);
     $('story-table').innerHTML = '<thead><tr><th>Drones</th><th>Trips / day</th><th>Specimens / day</th><th>Remain at origin</th><th>Drone cost / specimen</th></tr></thead><tbody>' +
@@ -1562,8 +1530,7 @@
       type: 'line',
       data: { datasets: [
         { label: 'Drone cost / specimen', data: sweep.map((q) => ({ x: q.n, y: q.econ.costPerSpecimen })), borderColor: C.blue, backgroundColor: C.blue, borderWidth: 2, pointRadius: sweep.map((q) => q.n === e.n ? 6 : 2) },
-        { label: 'Hybrid cost / specimen', data: best.hybridSweep.map((q) => ({ x: q.n, y: p.courierRate == null ? null : q.perSpecimen })), borderColor: C.green, backgroundColor: C.green, borderWidth: 2, pointRadius: best.hybridSweep.map((q) => q.n === e.n ? 6 : 2) },
-        { label: 'Vehicle cost / specimen', data: sweep.map((q) => ({ x: q.n, y: p.courierRate == null ? null : best.courier.perSpecimen })), borderColor: C.ink, backgroundColor: C.ink, borderWidth: 2, borderDash: [5, 4], pointRadius: 0 },
+        { label: 'Courier cost / specimen', data: sweep.map((q) => ({ x: q.n, y: p.courierRate == null ? null : best.courier.perSpecimen })), borderColor: C.ink, backgroundColor: C.ink, borderWidth: 2, borderDash: [5, 4], pointRadius: 0 },
       ] },
       options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
         scales: { x: { type: 'linear', title: { display: true, text: 'Drones in fleet' }, grid: { display: false } },
