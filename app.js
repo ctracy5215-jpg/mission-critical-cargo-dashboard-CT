@@ -198,7 +198,7 @@
   // Existing saved scenarios remain intact; new setups use the guided journey.
   let state = load() || journeyScenario();
   let result = null;
-  let currentTab = 'stories';
+  let currentTab = 'investor';
   let storyMode = 'frequent';
   let mode = 'select';
   let selectedFac = null;
@@ -2082,7 +2082,7 @@
     const setH = () => document.documentElement.style.setProperty('--topbar-h', document.querySelector('.topbar').offsetHeight + 'px');
     setH();
     window.addEventListener('resize', setH);
-    showTab('stories');
+    showTab('investor');
   }
 
   /* ---------------- Import / export ---------------- */
