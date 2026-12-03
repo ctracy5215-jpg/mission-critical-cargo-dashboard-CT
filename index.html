@@ -49,11 +49,11 @@
         <p>Simulate drone delivery of specimens between medical facilities, then cost it out against a medical courier.</p>
       </header>
 
-      <div class="group-label">MDP model inputs</div>
+      <div class="group-label">Model inputs</div>
 
       <section class="panel mdp-term">
-        <div class="panel-head"><h2><span class="mdp-sym">D<sub>ijt</sub></span> Demand</h2> <span class="muted small" id="fac-total"></span></div>
-        <p class="hint">Specimens requested from each facility i to destination j in each period t. Set the total, then each facility's share.</p>
+        <div class="panel-head"><h2>Demand</h2> <span class="muted small" id="fac-total"></span></div>
+        <p class="hint">Specimens requested from each facility to its destination over the day. Set the total, then each facility's share.</p>
         <div class="demand-total">
           <div class="dt-head"><span>Total demand</span><span class="muted small" id="demand-year"></span></div>
           <div class="slider-row">
@@ -90,7 +90,7 @@
       </section>
 
       <section class="panel mdp-term">
-        <div class="panel-head"><h2><span class="mdp-sym">h</span> Decision period</h2></div>
+        <div class="panel-head"><h2>Decision period</h2></div>
         <p class="hint">Length of one decision period. The operating day is split into periods of length h.</p>
         <div class="grid2">
           <label>Start hour <span class="unit">0–24</span><input type="number" min="0" max="23" step="0.5" data-param="startHour" /></label>
@@ -101,8 +101,8 @@
       </section>
 
       <section class="panel mdp-term">
-        <div class="panel-head"><h2><span class="mdp-sym">Kμ<sub>i</sub></span> Capacity</h2></div>
-        <p class="hint">K drones, each completing μ deliveries per period. μ comes from flight time, handling, payload, charging, weather and reliability.</p>
+        <div class="panel-head"><h2>Capacity</h2></div>
+        <p class="hint">The fleet size times the deliveries each drone completes per period, which come from flight time, handling, payload, charging, weather and reliability.</p>
         <div class="grid2">
           <label>Fleet size
             <select data-param="fleetMode">
@@ -169,7 +169,7 @@
       </section>
 
       <section class="panel mdp-term">
-        <div class="panel-head"><h2><span class="mdp-sym">K·c<sub>F</sub></span> Fixed cost</h2></div>
+        <div class="panel-head"><h2>Fixed cost</h2></div>
         <p class="hint">Cost per drone per period that does not depend on flying: capital spread over the investment period, plus insurance, service, pilots, site upkeep and overhead.</p>
         <div class="grid2">
           <label>Drone <span class="unit">$ each</span><input type="number" min="0" step="1000" data-param="droneCost" /></label>
@@ -201,7 +201,7 @@
       </section>
 
       <section class="panel mdp-term">
-        <div class="panel-head"><h2><span class="mdp-sym">c<sub>v</sub></span> Variable cost per flight</h2></div>
+        <div class="panel-head"><h2>Variable cost per flight</h2></div>
         <p class="hint">Cost that grows with each flight: electricity, battery wear and flight-hour maintenance.</p>
         <div class="grid2">
           <label>Battery capacity <span class="unit">kWh</span><input type="number" min="0" step="0.1" data-param="batteryKWh" /></label>
@@ -213,8 +213,8 @@
       </section>
 
       <section class="panel mdp-term">
-        <div class="panel-head"><h2><span class="mdp-sym">c<sub>w</sub>, τ</span> Delay cost</h2></div>
-        <p class="hint">τ is the delivery promise. Every specimen-hour past τ costs c<sub>w</sub>.</p>
+        <div class="panel-head"><h2>Delay cost</h2></div>
+        <p class="hint">Every specimen-hour past the delivery promise costs the late specimen cost.</p>
         <div class="grid2">
           <label>Delivery promise <span class="unit">min, ready → unloaded</span><input type="number" min="1" step="5" data-param="promiseMin" /></label>
           <label>Max batching hold <span class="unit">min wait to fill a flight</span><input type="number" min="0" step="5" data-param="holdMin" /></label>
@@ -224,7 +224,7 @@
       </section>
 
       <section class="panel mdp-term">
-        <div class="panel-head"><h2><span class="mdp-sym">c<sub>ij</sub></span> Lost demand cost</h2></div>
+        <div class="panel-head"><h2>Lost demand cost</h2></div>
         <p class="hint">A specimen the drones cannot carry goes by courier instead, so it costs the courier's price per specimen (from the inputs below) plus any extra cost you add. Failed drone deliveries pay the failure penalty.</p>
         <div class="grid2">
           <label>Extra lost-specimen cost <span class="unit">$ / specimen, on top of courier</span><input type="number" min="0" step="1" data-param="lostSpecimenCost" /></label>
@@ -242,7 +242,7 @@
       </section>
 
       <section class="panel mdp-term">
-        <div class="panel-head"><h2><span class="mdp-sym">c<sub>e</sub></span> End-of-day penalty</h2></div>
+        <div class="panel-head"><h2>End-of-day penalty</h2></div>
         <p class="hint">Each specimen still waiting when operations close pays this penalty (drones and courier alike).</p>
         <div class="grid2">
           <label class="span2">End-of-day penalty <span class="unit">$ per specimen waiting at closing</span><input type="number" min="0" step="1" data-param="endOfDayPenalty" /></label>
@@ -251,8 +251,8 @@
       </section>
 
       <section class="panel mdp-term">
-        <div class="panel-head"><h2><span class="mdp-sym">w<sub>ij</sub></span> Profit per delivery</h2></div>
-        <p class="hint">Price charged per delivered specimen minus its variable cost. The break-even price p<sub>F</sub> is where total profit covers all costs above.</p>
+        <div class="panel-head"><h2>Profit per delivery</h2></div>
+        <p class="hint">Price charged per delivered specimen minus its variable cost. The break-even price is where total profit covers all costs above.</p>
         <div class="grid2">
           <label class="span2">Base price per specimen
             <select data-param="pricing">
@@ -271,7 +271,7 @@
       <section class="panel">
         <details class="sub flush">
           <summary><h2>Simulation settings</h2></summary>
-          <p class="hint">Not part of the MDP: how the simulator searches fleet sizes and smaller modelling options.</p>
+          <p class="hint">How the simulator searches fleet sizes and smaller modelling options.</p>
           <div class="grid2">
             <label class="span2">Service goal
               <select data-param="goalType">
@@ -531,6 +531,6 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="sim.js?v=32"></script>
-  <script src="app.js?v=43"></script>
+  <script src="app.js?v=44"></script>
 </body>
 </html>

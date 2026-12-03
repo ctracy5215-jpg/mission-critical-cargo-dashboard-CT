@@ -1645,15 +1645,15 @@
     const cF = fixedYr / Math.max(1, K) / days;
     const cvSpec = e.specimensPerDay ? x.variablePerDay / e.specimensPerDay : NaN;
     const set = (id, html) => { const el = $(id); if (el) el.innerHTML = html; };
-    set('tt-demand', `D = <b>${fmt(offered)}</b> specimens/day requested · ${fmt(offered * days)} / yr`);
-    set('tt-period', `h = <b>${fmt(h)} min</b> · ${fmt(periods, 1)} periods per operating day`);
-    set('tt-capacity', `K = <b>${fmt(K)}</b> drones · μ = <b>${fmt(mu, 2)}</b> deliveries per drone per period · ${fmt(e.flightsPerDay, 1)} flights/day`);
-    set('tt-fixed', `c<sub>F</sub> = <b>${money2(cF)}</b> per drone per day · K·c<sub>F</sub> = ${money(fixedYr)} / yr`);
-    set('tt-variable', `c<sub>v</sub> = <b>${money2(x.variablePerFlight)}</b> per flight · ${money(x.annual.variable)} / yr`);
+    set('tt-demand', `<b>${fmt(offered)}</b> specimens/day requested · ${fmt(offered * days)} / yr`);
+    set('tt-period', `<b>${fmt(h)} min</b> periods · ${fmt(periods, 1)} per operating day`);
+    set('tt-capacity', `<b>${fmt(K)}</b> drones · <b>${fmt(mu, 2)}</b> deliveries per drone per period · ${fmt(e.flightsPerDay, 1)} flights/day`);
+    set('tt-fixed', `<b>${money2(cF)}</b> per drone per day · ${money(fixedYr)} / yr for the fleet`);
+    set('tt-variable', `<b>${money2(x.variablePerFlight)}</b> per flight · ${money(x.annual.variable)} / yr`);
     set('tt-delay', `${fmt(e.lateHrPerDay, 1)} specimen-hours late per day × ${money2(Number(p.delayCostPerHr) || 0)} = <b>${money(x.penalties.delay)}</b> / yr`);
-    set('tt-lost', `c<sub>ij</sub> = <b>${money2(x.lostUnit)}</b> per lost specimen · ${fmt(e.lostPerDay, 1)} lost + ${fmt(e.failedPerDay, 1)} failed per day = ${money(x.penalties.lost + x.penalties.failed)} / yr`);
+    set('tt-lost', `<b>${money2(x.lostUnit)}</b> per lost specimen · ${fmt(e.lostPerDay, 1)} lost + ${fmt(e.failedPerDay, 1)} failed per day = ${money(x.penalties.lost + x.penalties.failed)} / yr`);
     set('tt-eod', `${fmt(e.retainedPerDay, 1)} specimens waiting at closing per day = <b>${money(x.penalties.endOfDay)}</b> / yr`);
-    set('tt-profit', `w = price ${money2(x.price)} − c<sub>v</sub> ${money2(cvSpec)} = <b>${money2(x.price - cvSpec)}</b> per delivered specimen · break-even p<sub>F</sub> = <b>${money2(x.breakEven)}</b>`);
+    set('tt-profit', `Price ${money2(x.price)} − variable cost ${money2(cvSpec)} = <b>${money2(x.price - cvSpec)}</b> per delivered specimen · break-even price <b>${money2(x.breakEven)}</b>`);
   }
 
   function drawInvestorChart(v) {
