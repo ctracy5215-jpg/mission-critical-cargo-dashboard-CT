@@ -48,7 +48,7 @@
       droneSuccessPct: 99, droneSuccessSdPct: 0.5, courierSuccessPct: 97, courierSuccessSdPct: 3, failPenalty: 50,
       // Operating cost rates
       batteryKWh: 0.8, electricityPerKWh: 0.15, packPricing: 'pack', batteryPackCost: 1500, batteryPerKWh: 300, batteryCycles: 500,
-      maintPerFlightHr: 15, serviceAnnual: 500, repairPct: 10, dockUpkeep: 5000, facilityPadUpkeep: 1500,
+      maintPerFlightHr: 8, serviceAnnual: 500, repairPct: 10, dockUpkeep: 5000, facilityPadUpkeep: 1500,
       pilotPay: 'salary', pilotHourly: 45, pilotSalary: 55000, dronesPerPilot: 20,
       // Service penalties
       delayCostPerHr: 0, lostSpecimenCost: 50,
@@ -158,7 +158,7 @@
       demandModel: 'scheduled', containerSlots: 10, holdMin: 0,
       pickupMin: 3, dropoffMin: 2, padsPerDock: 4,
       fleetMode: 'auto', fixedDrones: 5, sparePacksPerDrone: 0,
-      courierSpecimensPerRun: 50, courierRate: 45, courierPerKm: 0.78,
+      courierSpecimensPerRun: 10, courierRate: 45, courierPerKm: 0.78,
       syntheticScenario: true, noLossPolicy: true, longtailSpeedReviewed: true, hybridBusinessAssumptions: true,
       dronesPerPilot: 20, delayCostPerHr: 0,
       droneSuccessPct: 100, droneSuccessSdPct: 0, courierSuccessPct: 100,
@@ -185,9 +185,9 @@
     s.facilities = [
       { id: 'airport', name: 'Airport', type: 'hub', specimens: 0, lat: 34.9157, lng: -81.9565 },
       { id: 'hospital', name: 'Hospital', type: 'hub', specimens: 0, lat: 34.9686, lng: -81.9465, dest: 'airport' },
-      { id: 'clinic1', name: 'Clinic 1', type: 'clinic', specimens: 25, lat: 34.998, lng: -81.901, dest: 'hospital' },
-      { id: 'clinic2', name: 'Clinic 2', type: 'clinic', specimens: 25, lat: 34.940, lng: -82.05, dest: 'hospital' },
-      { id: 'clinic3', name: 'Clinic 3', type: 'clinic', specimens: 25, lat: 35.035, lng: -81.995, dest: 'hospital' },
+      { id: 'clinic1', name: 'Clinic 1', type: 'clinic', specimens: 50, lat: 34.998, lng: -81.901, dest: 'hospital' },
+      { id: 'clinic2', name: 'Clinic 2', type: 'clinic', specimens: 50, lat: 34.940, lng: -82.05, dest: 'hospital' },
+      { id: 'clinic3', name: 'Clinic 3', type: 'clinic', specimens: 50, lat: 35.035, lng: -81.995, dest: 'hospital' },
     ];
     s.docks = [];
     s.downstream = { name: 'Lab direction (approximate)', lat: 36.0957, lng: -79.4378, fromId: 'airport' };
