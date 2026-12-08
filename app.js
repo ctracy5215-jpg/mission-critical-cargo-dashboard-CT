@@ -2,15 +2,18 @@
 (function () {
   'use strict';
   const S = window.DroneBE;
-  const STORE_KEY = 'drone-breakeven-v1';
+  const STORE_KEY = 'drone-breakeven-v2';
+  const EARTH_MI = 3958.8;
   const $ = (id) => document.getElementById(id);
 
   // Example setup: a hospital dock serving three clinics. Placeholder values, not quotes.
   const EXAMPLE = {
+    // Synthetic sites around Spartanburg, SC (same spots as the earlier fork's 3-clinic setup).
+    dock: { name: 'Hospital dock', lat: 34.9686, lng: -81.9465 },
     zones: [
-      { name: 'Clinic A', dist: 3.5, orders: 20 },
-      { name: 'Clinic B', dist: 6, orders: 12 },
-      { name: 'Clinic C', dist: 4.5, orders: 16 },
+      { name: 'Clinic 1', lat: 34.998, lng: -81.901, orders: 20 },
+      { name: 'Clinic 2', lat: 34.94, lng: -82.05, orders: 12 },
+      { name: 'Clinic 3', lat: 35.035, lng: -81.995, orders: 16 },
     ],
     categories: [
       { name: 'Specimen vials', share: 60, items: 8, handling: 0.5 },
@@ -32,12 +35,21 @@
   function load() {
     try {
       const s = JSON.parse(localStorage.getItem(STORE_KEY));
-      if (s && Array.isArray(s.zones)) return Object.assign(clone(EXAMPLE), s);
+      if (s && Array.isArray(s.zones) && s.dock) return Object.assign(clone(EXAMPLE), s);
     } catch (e) { /* ignore */ }
     return clone(EXAMPLE);
   }
   let P = load();
   const save = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(P)); } catch (e) { /* ignore */ } };
+
+  // ---------- Distance s_i from the map ----------
+  function miles(a, b) {
+    const r = Math.PI / 180;
+    const dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r;
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) ** 2;
+    return 2 * EARTH_MI * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+  function syncDist() { P.zones.forEach((z) => { z.dist = Math.round(miles(P.dock, z) * 100) / 100; }); }
 
   // ---------- Formatting ----------
   const fmt = (v, d = 0) => (Number.isFinite(v) ? v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
@@ -66,11 +78,12 @@
   function renderTables() {
     const zb = $('zone-table').querySelector('tbody');
     zb.innerHTML = P.zones.map((z, i) => `<tr>
-      <td><input type="text" data-z="${i}" data-k="name" value="${esc(z.name)}" aria-label="Zone name" /></td>
-      <td><input type="number" min="0" step="0.5" data-z="${i}" data-k="dist" value="${z.dist}" aria-label="Distance from dock, miles" /></td>
+      <td><input type="text" data-z="${i}" data-k="name" value="${esc(z.name)}" aria-label="Facility name" /></td>
       <td><input type="number" min="0" step="1" data-z="${i}" data-k="orders" value="${z.orders}" aria-label="Orders per day" /></td>
+      <td class="calc" id="dist-${i}">${fmt(z.dist, 1)}</td>
       <td class="calc" id="mu-${i}">–</td>
-      <td><button class="x" data-delz="${i}" aria-label="Remove zone" ${P.zones.length < 2 ? 'disabled' : ''}>×</button></td></tr>`).join('');
+      <td><button class="x" data-delz="${i}" aria-label="Remove facility" ${P.zones.length < 2 ? 'disabled' : ''}>×</button></td></tr>`).join('');
+    $('dock-name').value = P.dock.name;
     const cb = $('cat-table').querySelector('tbody');
     cb.innerHTML = P.categories.map((c, i) => `<tr>
       <td><input type="text" data-c="${i}" data-k="name" value="${esc(c.name)}" aria-label="Category name" /></td>
@@ -94,7 +107,14 @@
       if (t.dataset.delc != null) { P.categories.splice(+t.dataset.delc, 1); renderTables(); changed(); }
     };
     ['zone-table', 'cat-table'].forEach((id) => { $(id).addEventListener('input', onInput); $(id).addEventListener('click', onClick); });
-    $('add-zone').addEventListener('click', () => { P.zones.push({ name: `Zone ${P.zones.length + 1}`, dist: 4, orders: 10 }); renderTables(); changed(); });
+    $('add-zone').addEventListener('click', () => { setMode('facility'); $('map-wrap').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); });
+    $('dock-name').addEventListener('input', (e) => { P.dock.name = e.target.value; drawMap(); save(); });
+    $('demand-total').addEventListener('change', (e) => {
+      const want = Math.max(0, Number(e.target.value) || 0);
+      const now = P.zones.reduce((a, z) => a + (Number(z.orders) || 0), 0);
+      P.zones.forEach((z) => { z.orders = now > 0 ? Math.round((want * (Number(z.orders) || 0) / now) * 10) / 10 : Math.round((want / P.zones.length) * 10) / 10; });
+      renderTables(); changed();
+    });
     $('add-cat').addEventListener('click', () => { P.categories.push({ name: `Category ${P.categories.length + 1}`, share: 10, items: 1, handling: 0.5 }); renderTables(); changed(); });
   }
 
@@ -108,9 +128,9 @@
     if (!(P.endHour > P.startHour)) e.push('Closing hour must be after opening hour.');
     if (!(P.speedMph > 0)) e.push('Cruise speed must be above 0.');
     if (!(P.daysPerYear > 0)) e.push('Operating days must be above 0.');
-    if (!P.zones.some((z) => Number(z.orders) > 0)) e.push('Add at least one zone with orders.');
+    if (!P.zones.some((z) => Number(z.orders) > 0)) e.push('Add at least one facility with orders.');
     const far = P.zones.filter((z) => 2 * Number(z.dist) > Number(P.rangeMi));
-    if (far.length) e.push(`${far.map((z) => esc(z.name)).join(', ')} ${far.length > 1 ? 'are' : 'is'} beyond one battery's round-trip range (${P.rangeMi} mi). Move the dock, use a longer-range drone, or remove the zone.`);
+    if (far.length) e.push(`${far.map((z) => esc(z.name)).join(', ')} ${far.length > 1 ? 'are' : 'is'} beyond one battery's round-trip range (${P.rangeMi} mi). Move the dock or the facility on the map, raise the drone's range, or remove the facility.`);
     if (!P.categories.some((c) => Number(c.share) > 0)) e.push('Give at least one product category a share above 0%.');
     return e;
   }
@@ -118,7 +138,9 @@
   // ---------- Run ----------
   let timer = null;
   function changed() {
+    syncDist();
     toggles();
+    drawMap();
     save();
     clearTimeout(timer);
     timer = setTimeout(compute, 200);
@@ -130,7 +152,11 @@
     $('errors').hidden = !errs.length;
     $('errors').innerHTML = errs.map((x) => `<p>${x}</p>`).join('');
     // μ_i column and input-side readouts are shown even when there's an error
-    P.zones.forEach((z, i) => { const c = $(`mu-${i}`); if (c) c.textContent = fmt(S.zoneTimes(P, z).mu, 2); });
+    P.zones.forEach((z, i) => {
+      const c = $(`mu-${i}`); if (c) c.textContent = fmt(S.zoneTimes(P, z).mu, 2);
+      const d = $(`dist-${i}`); if (d) d.textContent = fmt(z.dist, 1);
+    });
+    if (document.activeElement !== $('demand-total')) $('demand-total').value = Math.round(P.zones.reduce((a, z) => a + (Number(z.orders) || 0), 0) * 10) / 10;
     if (errs.length) { document.querySelector('.results').classList.add('dim'); return; }
     document.querySelector('.results').classList.remove('dim');
     R = S.run(P);
@@ -213,7 +239,7 @@
   function renderInputReadouts() {
     const ctx = R.ctx, x = R.chosen;
     const set = (id, h) => { $(id).innerHTML = h; };
-    set('out-zones', `<b>${fmt(ctx.demand)}</b> orders a day across ${ctx.zones.length} zone${ctx.zones.length > 1 ? 's' : ''}, ${fmt(ctx.demand * ctx.days)} a year.`);
+    set('out-zones', `<b>${fmt(ctx.demand)}</b> orders a day across ${ctx.zones.length} facilit${ctx.zones.length > 1 ? 'ies' : 'y'}, ${fmt(ctx.demand * ctx.days)} a year.`);
     const shareTot = P.categories.reduce((a, c) => a + (Number(c.share) || 0), 0);
     set('out-cats', `Average <b>${fmt(ctx.mix.items, 2)}</b> items and <b>${money(ctx.mix.handling)}</b> handling per delivery.${Math.abs(shareTot - 100) > 0.5 ? ` Shares add to ${fmt(shareTot)}%, so they're scaled to 100%.` : ''}`);
     set('out-day', `<b>${ctx.T.length}</b> periods of ${P.periodMin} min, ${fmt(P.endHour - P.startHour, 1)} hours a day.`);
@@ -362,7 +388,7 @@
   function renderZones() {
     const zs = R.zones, price = R.price;
     $('zone-sub').textContent = `unit profit w at your ${money(price)} price`;
-    const head = `<thead><tr><th>Zone</th><th class="r">s<sub>i</sub></th><th class="r">μ<sub>i</sub></th><th class="r">On time</th><th>Category j</th><th class="r">p<sup>C</sup><sub>ij</sub> per delivery</th><th class="r">Per item</th><th class="r">Unit profit w<sub>ij</sub></th></tr></thead>`;
+    const head = `<thead><tr><th>Facility</th><th class="r">s<sub>i</sub></th><th class="r">μ<sub>i</sub></th><th class="r">On time</th><th>Category j</th><th class="r">p<sup>C</sup><sub>ij</sub> per delivery</th><th class="r">Per item</th><th class="r">Unit profit w<sub>ij</sub></th></tr></thead>`;
     const body = zs.map((z) => z.byCat.map((c, k) => {
       const w = price - c.price;
       const lead = k === 0
@@ -400,13 +426,13 @@
   function renderGlossary(be) {
     const x = R.chosen, ctx = R.ctx, fin = R.fin;
     const rows = [
-      ['i ∈ N', 'Service zone', 'Zones table', ctx.zones.map((z) => z.name).join(', ')],
+      ['i ∈ N', 'Service zone', 'Facilities on the map', ctx.zones.map((z) => z.name).join(', ')],
       ['j ∈ M', 'Product category', 'Categories table', ctx.mix.cats.map((c) => c.name).join(', ')],
       ['t ∈ T', 'Decision period (length h)', 'Operating day', `${ctx.T.length} periods × ${P.periodMin} min`],
       ['D<sub>ijt</sub>', 'Random order demand', 'Orders per day × pattern, Poisson arrivals', `${fmt(ctx.demand)} orders/day`],
       ['a<sub>ijt</sub>', 'Drone-delivery offer rate', 'All orders offered drone delivery (a = D)', 'a = D'],
       ['K*', 'Optimal fleet size', 'Output: fleet with the highest V₁', `${R.opt.K} drones`],
-      ['s<sub>i</sub>', 'Dock-to-zone distance', 'Zones table', ctx.zones.map((z) => `${fmt(Number(z.dist), 1)} mi`).join(', ')],
+      ['s<sub>i</sub>', 'Dock-to-zone distance', 'Measured on the map, dock to facility', ctx.zones.map((z) => `${fmt(Number(z.dist), 1)} mi`).join(', ')],
       ['μ<sub>i</sub>', 'Service rate per drone', 'From speed, climb/descent, loading, unloading, battery swap', ctx.times.map((t) => `${fmt(t.mu, 2)}/hr`).join(', ')],
       ['Q<sub>t</sub>', 'Queue length (state)', 'Output: orders waiting each period', `peak ${fmt(Math.max(...x.Q), 1)}`],
       ['Δ', 'Promised delivery-time threshold', 'Delivery promise', `${P.promiseMin} min`],
@@ -426,6 +452,74 @@
       rows.map((r) => `<tr><td class="sym-cell">${r[0]}</td><td>${r[1]}</td><td class="muted">${r[2]}</td><td class="r">${esc(r[3]).replace(/&lt;(\/?)(sub|sup)&gt;/g, '<$1$2>')}</td></tr>`).join('') + '</tbody>';
   }
 
+  // ---------- Map ----------
+  const map = L.map('map', { zoomControl: true });
+  const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, referrerPolicy: 'strict-origin-when-cross-origin',
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+  });
+  const gray = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 16, attribution: 'Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors',
+  });
+  osm.addTo(map);
+  const layers = { reach: L.layerGroup().addTo(map), routes: L.layerGroup().addTo(map), sites: L.layerGroup().addTo(map) };
+  let mode = 'select';
+  function setMode(m) {
+    mode = m;
+    document.querySelectorAll('#mode-seg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === m));
+    $('map-wrap').classList.toggle('picking', m !== 'select');
+    $('map-hint').textContent = m === 'facility' ? 'Click the map to place a new facility.'
+      : m === 'dock' ? 'Click the map to move the dock there.'
+      : 'Drag the dock or any facility to move it. Choose + Facility, then click the map to add one.';
+  }
+  function fitAll() {
+    const pts = [[P.dock.lat, P.dock.lng], ...P.zones.map((z) => [z.lat, z.lng])];
+    map.fitBounds(L.latLngBounds(pts).pad(0.25), { maxZoom: 13 });
+  }
+  function drawMap() {
+    if (!P.dock) return;
+    Object.values(layers).forEach((l) => l.clearLayers());
+    const reachMi = (Number(P.rangeMi) || 0) / 2;
+    if ($('tg-reach').checked && reachMi > 0) {
+      L.circle([P.dock.lat, P.dock.lng], { radius: reachMi * 1609.344, color: '#257de0', weight: 1, dashArray: '5 5', fillOpacity: 0.04, interactive: false }).addTo(layers.reach);
+    }
+    P.zones.forEach((z, i) => {
+      const out = 2 * z.dist > Number(P.rangeMi);
+      L.polyline([[P.dock.lat, P.dock.lng], [z.lat, z.lng]], { color: out ? '#c93a3a' : '#257de0', weight: 2, opacity: 0.75, dashArray: out ? '6 6' : null, interactive: false }).addTo(layers.routes);
+      const size = Math.round(14 + Math.min(18, Math.sqrt(Math.max(0, Number(z.orders) || 0)) * 2.2));
+      const m = L.marker([z.lat, z.lng], {
+        draggable: true, zIndexOffset: 400,
+        icon: L.divIcon({ className: '', iconSize: [size, size], iconAnchor: [size / 2, size / 2], html: `<div class="fac-pin${out ? ' out' : ''}"></div><div class="pin-label">${esc(z.name)}</div>` }),
+      }).bindTooltip(`<b>${esc(z.name)}</b><br>${fmt(Number(z.orders) || 0, 1)} orders/day · ${fmt(z.dist, 1)} mi from the dock${out ? '<br>Beyond round-trip range' : ''}`, { direction: 'top', offset: [0, -size / 2] });
+      m.on('dragend', () => { const q = m.getLatLng(); z.lat = q.lat; z.lng = q.lng; changed(); });
+      m.on('click', () => { const inp = document.querySelector(`[data-z="${i}"][data-k="orders"]`); if (inp) { inp.focus(); inp.select(); } });
+      m.addTo(layers.sites);
+    });
+    const d = L.marker([P.dock.lat, P.dock.lng], {
+      draggable: true, zIndexOffset: 800,
+      icon: L.divIcon({ className: '', iconSize: [22, 22], iconAnchor: [11, 11], html: `<div class="dock-pin"></div><div class="pin-label">${esc(P.dock.name)}</div>` }),
+    }).bindTooltip(`<b>${esc(P.dock.name)}</b><br>Drone dock: every flight starts and ends here`, { direction: 'top', offset: [0, -12] });
+    d.on('dragend', () => { const q = d.getLatLng(); P.dock.lat = q.lat; P.dock.lng = q.lng; changed(); });
+    d.addTo(layers.sites);
+  }
+  map.on('click', (e) => {
+    if (mode === 'facility') {
+      P.zones.push({ name: `Facility ${P.zones.length + 1}`, lat: e.latlng.lat, lng: e.latlng.lng, orders: 10 });
+      setMode('select');
+      syncDist(); renderTables(); changed();
+      const inp = document.querySelector(`[data-z="${P.zones.length - 1}"][data-k="name"]`);
+      if (inp) { inp.focus(); inp.select(); }
+    } else if (mode === 'dock') {
+      P.dock.lat = e.latlng.lat; P.dock.lng = e.latlng.lng;
+      setMode('select'); changed();
+    }
+  });
+  document.querySelectorAll('#mode-seg button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
+  $('fit-btn').addEventListener('click', fitAll);
+  $('tg-reach').addEventListener('change', drawMap);
+  $('map-osm').addEventListener('click', () => { map.removeLayer(gray); if (!map.hasLayer(osm)) osm.addTo(map); $('map-osm').classList.add('on'); $('map-gray').classList.remove('on'); });
+  $('map-gray').addEventListener('click', () => { map.removeLayer(osm); if (!map.hasLayer(gray)) gray.addTo(map); $('map-gray').classList.add('on'); $('map-osm').classList.remove('on'); });
+
   // ---------- Hover tips for the stacked bar ----------
   const tip = $('tip');
   document.addEventListener('mousemove', (e) => {
@@ -438,7 +532,7 @@
   });
 
   // ---------- Setup actions ----------
-  $('reset-btn').addEventListener('click', () => { P = clone(EXAMPLE); refreshAll(); });
+  $('reset-btn').addEventListener('click', () => { P = clone(EXAMPLE); refreshAll(); fitAll(); });
   $('export-btn').addEventListener('click', () => {
     const blob = new Blob([JSON.stringify(P, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
@@ -453,9 +547,10 @@
     f.text().then((t) => {
       try {
         const s = JSON.parse(t);
-        if (!Array.isArray(s.zones)) throw new Error('no zones');
+        if (!Array.isArray(s.zones) || !s.dock) throw new Error('no zones');
         P = Object.assign(clone(EXAMPLE), s);
         refreshAll();
+        fitAll();
       } catch (err) {
         $('errors').hidden = false;
         $('errors').innerHTML = '<p>That file is not a saved setup from this model.</p>';
@@ -465,13 +560,17 @@
   });
 
   function refreshAll() {
+    syncDist();
     document.querySelectorAll('[data-p]').forEach((el) => { el.value = P[el.dataset.p]; });
     renderTables();
     changed();
   }
 
+  syncDist();
   bindInputs();
   renderTables();
+  fitAll();
+  drawMap();
   bindTables();
   toggles();
   compute();
